@@ -1,9 +1,9 @@
 {
   "name": "kfl-tools",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Verification tooling for Kasidia Frontend Law: grid manifest -> generate -> audit, plus a surface audit for corner radius scale (or square geometry), type floors, and target sizes.",
+  "description": "Verification tooling for Kasidia Frontend Law: grid manifest -> generate -> audit, surface audit, micro-control geometry & 3x contact sheets, and interaction audits.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "grid:generate": "node grid/generate.mjs",
@@ -11,6 +11,6 @@
     "surface:audit": "node surface/audit.mjs"
   },
   "dependencies": {
-    "playwright": "^1.63.0"
+    "playwright-core": "1.63.0"
   }
 }

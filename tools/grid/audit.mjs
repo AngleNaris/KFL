@@ -23,7 +23,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveManifest, breakpointAt } from '../lib/manifest.mjs';
-import { launchChromium } from '../lib/browser.mjs';
+import { launchChromium, browserFailure } from '../lib/browser.mjs';
 
 function fail(msg) { console.error(`audit: ${msg}`); process.exit(2); }
 
@@ -40,7 +40,11 @@ catch (e) { fail(`cannot read manifest: ${e.message}`); }
 const tolerance = Number(opt('tolerance') ?? 1);
 if (!Number.isFinite(tolerance) || tolerance < 0) fail('--tolerance must be a finite non-negative number');
 const target = url ?? pathToFileURL(resolve(html)).href;
-const { bps, regions: roleList } = resolveManifest(manifest, fail);
+try {
+  const parsed = new URL(target);
+  if (!['http:', 'https:', 'file:'].includes(parsed.protocol)) fail(`unsupported URL protocol "${parsed.protocol}"`);
+} catch (e) { fail(`invalid target URL: ${e.message}`); }
+const { bps, regions: roleList, overlayColor } = resolveManifest(manifest, fail);
 const roles = new Map(roleList.map((r) => [r.role, r]));
 // Reading-measure window: 45–75 characters, enforced from the first tablet-width viewport up.
 const MEASURE = { minCh: 45, maxCh: 75, fromViewport: 768 };
@@ -256,15 +260,15 @@ function auditViewport(m, bp, vpWidth) {
 }
 
 // Browser or page failures are blocked checks (exit 2), never violations (exit 1).
-const browser = await launchChromium('audit').catch((e) => fail(`browser unavailable — not tested (${e.message})`));
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const browser = await launchChromium('audit').catch(browserFailure);
 const results = [];
 try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   for (const vp of viewports) {
     const bp = breakpointAt(bps, vp);
     await page.setViewportSize({ width: vp, height: 1000 });
     await page.goto(target, { waitUntil: 'load', timeout: 30000 });
-    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout: 10000 });
     await page.waitForTimeout(150);
     const m = await page.evaluate(measure);
     results.push({ viewport: vp, breakpoint: bp.id, ...auditViewport(m, bp, vp) });
@@ -272,7 +276,7 @@ try {
     if (opt('screenshot')) {
       // Inject an overlay built from the same manifest numbers, then capture evidence.
       const { columns: cols, gutter, margin, container } = bp;
-      await page.addStyleTag({ content: `.kfl-audit-overlay{position:fixed;inset:0;z-index:2147483000;pointer-events:none}.kfl-audit-overlay>div{box-sizing:border-box;height:100%;max-width:${container + 2 * margin}px;margin-inline:auto;padding-inline:${margin}px;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));column-gap:${gutter}px}.kfl-audit-overlay span{border-inline:1px solid ${manifest.overlayColor ?? '#e00087'}}` });
+      await page.addStyleTag({ content: `.kfl-audit-overlay{position:fixed;inset:0;z-index:2147483000;pointer-events:none}.kfl-audit-overlay>div{box-sizing:border-box;height:100%;max-width:${container + 2 * margin}px;margin-inline:auto;padding-inline:${margin}px;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));column-gap:${gutter}px}.kfl-audit-overlay span{border-inline:1px solid ${overlayColor}}` });
       await page.evaluate((n) => {
         const d = document.createElement('div');
         d.className = 'kfl-audit-overlay';
@@ -285,10 +289,10 @@ try {
     }
   }
 } catch (e) {
-  await browser.close();
+  await browser.close().catch(() => {});
   fail(`page could not be measured — not tested (${e.message})`);
 } finally {
-  await browser.close();
+  await browser.close().catch(() => {});
 }
 
 const violations = results.flatMap((r) => r.violations);

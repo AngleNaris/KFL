@@ -10,6 +10,50 @@
 // and for specimen blocks whose spans vary; the audit checks only its track edges
 // and declared min/max.
 export const SWISS_DEFAULTS = { columns: 12, gutter: 20, margin: 40, container: 1440 };
+export const DEFAULT_OVERLAY_COLOR = '#e00087';
+
+const CSS_NAMED_COLORS = new Set([
+  'aliceblue','antiquewhite','aqua','aquamarine','azure','beige','bisque','black','blanchedalmond',
+  'blue','blueviolet','brown','burlywood','cadetblue','chartreuse','chocolate','coral','cornflowerblue',
+  'cornsilk','crimson','currentcolor','cyan','darkblue','darkcyan','darkgoldenrod','darkgray','darkgreen',
+  'darkgrey','darkkhaki','darkmagenta','darkolivegreen','darkorange','darkorchid','darkred','darksalmon',
+  'darkseagreen','darkslateblue','darkslategray','darkslategrey','darkturquoise','darkviolet','deeppink',
+  'deepskyblue','dimgray','dimgrey','dodgerblue','firebrick','floralwhite','forestgreen','fuchsia',
+  'gainsboro','ghostwhite','gold','goldenrod','gray','green','greenyellow','grey','honeydew','hotpink',
+  'indianred','indigo','ivory','khaki','lavender','lavenderblush','lawngreen','lemonchiffon','lightblue',
+  'lightcoral','lightcyan','lightgoldenrodyellow','lightgray','lightgreen','lightgrey','lightpink',
+  'lightsalmon','lightseagreen','lightskyblue','lightslategray','lightslategrey','lightsteelblue',
+  'lightyellow','lime','limegreen','linen','magenta','maroon','mediumaquamarine','mediumblue',
+  'mediumorchid','mediumpurple','mediumseagreen','mediumslateblue','mediumspringgreen','mediumturquoise',
+  'mediumvioletred','midnightblue','mintcream','mistyrose','moccasin','navajowhite','navy','oldlace',
+  'olive','olivedrab','orange','orangered','orchid','palegoldenrod','palegreen','paleturquoise',
+  'palevioletred','papayawhip','peachpuff','peru','pink','plum','powderblue','purple','rebeccapurple',
+  'red','rosybrown','royalblue','saddlebrown','salmon','sandybrown','seagreen','seashell','sienna',
+  'silver','skyblue','slateblue','slategray','slategrey','snow','springgreen','steelblue','tan','teal',
+  'thistle','tomato','transparent','turquoise','violet','wheat','white','whitesmoke','yellow','yellowgreen',
+]);
+
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const FUNC_COLOR_RE = /^(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\(\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:%|deg|rad|grad|turn)?(?:\s*,\s*|\s+)[+-]?(?:\d+\.?\d*|\.\d+)%?(?:\s*,\s*|\s+)[+-]?(?:\d+\.?\d*|\.\d+)(?:%|deg|rad|grad|turn)?(?:\s*(?:\/|,)\s*(?:\d+\.?\d*|\.\d+)%?)?\s*\)$/i;
+
+export function validateOverlayColor(value, fail) {
+  if (value === undefined) return DEFAULT_OVERLAY_COLOR;
+  if (typeof value !== 'string') fail('manifest.overlayColor must be a CSS color string');
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.length > 64 ||
+    /[;{}()<>'"\\/*\r\n]/.test(trimmed.replace(/^(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\(([^()]*)\)$/i, '$1'))
+  ) {
+    fail(`manifest.overlayColor "${value}" is not an allowed CSS color`);
+  }
+  const ok =
+    HEX_COLOR_RE.test(trimmed) ||
+    FUNC_COLOR_RE.test(trimmed) ||
+    CSS_NAMED_COLORS.has(trimmed.toLowerCase());
+  if (!ok) fail(`manifest.overlayColor "${value}" is not an allowed CSS color`);
+  return trimmed;
+}
 
 export function resolveManifest(manifest, fail) {
   const int = (v, def, min, max, label) => {
@@ -24,6 +68,8 @@ export function resolveManifest(manifest, fail) {
     if (!Number.isFinite(n) || n < 0) fail(`${label} must be a non-negative number`);
     return n;
   };
+
+  const overlayColor = validateOverlayColor(manifest.overlayColor, fail);
 
   const bps = [];
   const ids = new Set();
@@ -77,7 +123,7 @@ export function resolveManifest(manifest, fail) {
     }
     regions.push({ ...region, local, spans, starts });
   }
-  return { bps, regions };
+  return { bps, regions, overlayColor };
 }
 
 // The breakpoint active at a viewport width (the first one covers anything narrower).

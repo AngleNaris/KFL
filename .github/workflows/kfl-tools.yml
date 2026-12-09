@@ -19,7 +19,7 @@ jobs:
           cache: npm
           cache-dependency-path: tools/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright-core install --with-deps chromium
       - run: npm test
       # The reference pages must pass their own audits, so the kit cannot drift from the law.
       - run: npm run grid:audit -- --manifest grid/demo/demo.manifest.json --html grid/demo/index.html

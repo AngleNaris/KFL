@@ -24,7 +24,8 @@ KFL distinguishes **required**, **default** and **advisory** rules from verifica
 - Numbered headings for unordered peer sections.
 - Overusing plain-text action buttons, replacing needed action/navigation labels with icons, or adding icons to every label. Visible text navigation is not action-button clutter.
 - Residual gaps left by removed content or broken layout, while preserving deliberate spacing and breathing room.
-- Newly injected side accent stripes and decorative underlines, while respecting approved inherited styles and meaningful structural rules.
+- Flat rows of equal-weight buttons or low-frequency admin/destructive actions placed side-by-side with primary actions, or identical action buttons permanently repeated on every card/row (`MIN-7`).
+- Claiming UI verification from builds, unit tests, DOM presence, or a single homepage screenshot instead of real interaction + pixel inspection of every component and state in scope (`VER-1`, `VER-1a`), or letting viewport downscaling hide 1–3px micro-control alignment drift and `overflow: hidden/clip` shaving instead of inspecting 3× close-up contact sheets (`ALN-21`, `VER-1b`).
 
 These guards preserve the user's taste. They are scoped to the change and do not authorize rewriting every existing pattern.
 
@@ -47,7 +48,7 @@ Image generation is for exploring a new visual direction or an explicit user req
 | [references/rules.md](references/rules.md) | Stable rule IDs, scope and requirement levels |
 | [references/spec-template.md](references/spec-template.md) | Compact design contract and verification record |
 | [references/design-review.md](references/design-review.md) | Evidence-based visual and interaction review |
-| [references/workflow.md](references/workflow.md) | Starcode/mancode integration |
+| [references/workflow.md](references/workflow.md) | Workflow handoff |
 | [references/tools.md](references/tools.md) | Optional generators, diagnostics and reference kit |
 | [tools/](tools/) | Local helpers with bounded measurement contracts |
 | [examples/](examples/) | Reference specimens; adapt them to the product |
@@ -56,10 +57,6 @@ Image generation is for exploring a new visual direction or an explicit user req
 ## Optional tools
 
 The tools help inspect declared layout and component contracts. They do not choose a visual direction or replace actual screenshot and interaction review. A diagnostic's exit code is not universal acceptance of the UI; see [the tool reference](references/tools.md) for measured and unmeasured properties.
-
-## Starcode integration
-
-Under Starcode, reuse the bound plan, task ledger and current authorization. G1 handles interaction confirmation and G2 handles visual baseline/change confirmation through Inherit or Explore. An established UI provides a valid inherited baseline; do not restart image generation or approval on every continuation. See [workflow integration](references/workflow.md).
 
 ## License
 

@@ -1,0 +1,517 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KFL interaction audit report v2",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "exitCode": {
+      "enum": [0, 1, 2]
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["initial", "interaction"]
+          },
+          "route": {
+            "type": "string"
+          },
+          "viewport": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": ["width", "height"]
+          },
+          "geometry": {
+            "enum": ["rounded", "square"]
+          },
+          "theme": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "scopeSelector": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "exitCode": {
+            "enum": [0, 1, 2]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "type": {
+                  "type": "string"
+                },
+                "pass": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["index", "type", "pass"]
+            }
+          },
+          "assertionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selector": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": ["visible", "hidden", "text", "value", "count"]
+                },
+                "equals": {
+                  "anyOf": [{ "type": "string" }, { "type": "integer", "minimum": 0 }]
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 50
+                },
+                "pass": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["selector", "type", "pass"]
+            }
+          },
+          "screenshot": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": ["path", "sha256"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "microCrops": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "scale": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 4
+                  },
+                  "paddingPx": {
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 96
+                  },
+                  "targetCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "element": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": ["fail", "warn", "ok"]
+                        },
+                        "box": {
+                          "type": "object"
+                        },
+                        "cropBox": {
+                          "type": "object"
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["index", "element", "status", "box", "cropBox"]
+                    }
+                  }
+                },
+                "required": ["path", "sha256", "scale", "paddingPx", "targetCount", "targets"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/$defs/coverage"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/finding"
+            }
+          },
+          "probes": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "overflow-occlusion",
+                "action-hierarchy",
+                "micro-geometry",
+                "surface",
+                "focus"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "exitCode": {
+                  "enum": [0, 1, 2]
+                },
+                "violations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/finding"
+                  }
+                },
+                "advisories": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/finding"
+                  }
+                },
+                "exempted": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/exemptedFinding"
+                  }
+                },
+                "microCrops": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "scale": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 4
+                  },
+                  "paddingPx": {
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 96
+                  },
+                  "targetCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "element": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": ["fail", "warn", "ok"]
+                        },
+                        "box": {
+                          "type": "object"
+                        },
+                        "cropBox": {
+                          "type": "object"
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["index", "element", "status", "box", "cropBox"]
+                    }
+                  }
+                },
+                "required": ["path", "sha256", "scale", "paddingPx", "targetCount", "targets"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+                  "$ref": "#/$defs/coverage"
+                },
+                "diagnostic": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exitCode",
+                "violations",
+                "advisories",
+                "exempted",
+                "coverage"
+              ]
+            }
+          },
+          "diagnostic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "component",
+          "state",
+          "kind",
+          "route",
+          "viewport",
+          "geometry",
+          "theme",
+          "scopeSelector",
+          "exitCode",
+          "actions",
+          "assertionCount",
+          "assertions",
+          "screenshot",
+          "coverage",
+          "violations",
+          "probes"
+        ]
+      }
+    },
+    "diagnostic": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "browser": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                }
+              },
+              "required": ["path", "version", "source"]
+            },
+            "tool": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "attempts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  }
+                },
+                "required": ["path"]
+              }
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": ["schemaVersion", "exitCode", "states", "diagnostic"],
+  "$defs": {
+    "uncoveredSurface": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "canvas",
+            "closed-shadow-root",
+            "cross-origin-iframe",
+            "native-host-bridge",
+            "embedded-object"
+          ]
+        },
+        "element": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": ["kind", "element", "detail"]
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "scopeSelector": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }]
+        },
+        "scannedElements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shadowRootsScanned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "framesScanned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uncoveredSurfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uncoveredSurface"
+          }
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scopeSelector",
+        "scannedElements",
+        "shadowRootsScanned",
+        "framesScanned",
+        "uncoveredSurfaces",
+        "complete"
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "level": {
+          "enum": ["required", "default", "advisory"]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "element": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "measured": {
+          "type": "object"
+        }
+      },
+      "required": ["check", "detail"]
+    },
+    "exemptedFinding": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/finding"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "exemption": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "disposition": {
+                  "enum": [
+                    "intentional-choice",
+                    "approved-exception",
+                    "inherited-baseline",
+                    "out-of-scope"
+                  ]
+                },
+                "approvedBy": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "matchedBy": {
+                  "type": "string"
+                }
+              },
+              "required": ["reason", "disposition", "scope", "matchedBy"]
+            }
+          },
+          "required": ["exemption"]
+        }
+      ]
+    }
+  }
+}

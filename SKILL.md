@@ -1,6 +1,6 @@
 ---
 name: kasidia-frontend-law
-description: "Aesthetics-first, spec-driven frontend design: inherit established visual systems, clarify consequential unknowns, implement in scoped slices and inspect the real result. Covers Swiss grid relationships, shared component contracts, reversible motion, concise content, contextual icon/text choices, semantic tokens and restrained interaction cues. Use when designing, implementing, refactoring or reviewing user-facing websites, applications, dashboards, admin panels, components and responsive layouts. Do not use for backend-only or non-visual work."
+description: "Aesthetics-first, spec-driven frontend design: inherit established visual systems, clarify consequential unknowns, enforce action-frequency tiering (no flat button walls), implement in scoped slices, and verify every component with real interaction and pixel-level screenshot inspection. Covers Swiss grid relationships, shared component contracts, reversible motion, concise content, contextual icon/text choices, semantic tokens and restrained interaction cues. Use when designing, implementing, refactoring or reviewing user-facing websites, applications, dashboards, admin panels, components and responsive layouts. Do not use for backend-only or non-visual work."
 ---
 
 # Kasidia Frontend Law
@@ -35,8 +35,8 @@ Apply GOV-1 through GOV-4 before individual rules:
 
 ## Stage 0: Load
 
-- Read this file and [rules.md](references/rules.md) in full. Under Starcode (the customized mancode fork), also read [workflow integration](references/workflow.md).
-- Find the project spec: `kfl-spec.md` at the project root, or under Starcode the KFL section of the bound `docs/<module>.md` plan. Read its current checklist and decision log before continuing.
+- Read this file and [rules.md](references/rules.md) in full.
+- Find the project spec: `kfl-spec.md` at the project root or in the existing module plan. Read its current checklist and decision log before continuing.
 - Inspect the request, existing tokens, layout owners, components, icon family, sibling pages, fonts, themes, real content and state/data sources. Identify the Inherit or Explore path and the actual visual references available.
 
 **Gate:** the scope and available sources are identified; consequential missing facts are visible. Missing optional assets or diagnostics do not block independent authorized work.
@@ -64,12 +64,12 @@ Reuse facts and decisions already present. Ask remaining consequential questions
 
 Write or update the spec from [the template](references/spec-template.md). Start with **visual intent and the user task**, then real content, hierarchy and reading order, layout, component contracts, styling and motion. Do not fill a screen merely because components are available.
 
-- Record the visual baseline and Inherit/Explore path, task and primary action, content inventory, hierarchy/type, layout scopes, supported windows, tokens, reuse map, icon/text choices, states and motion.
+- Record the visual baseline and Inherit/Explore path, task and primary action, content inventory, **action-frequency tiering** (`MIN-7`: Tier 1 persistent 1–2 / max 3 primary actions, Tier 2 contextual / `:hover`+`:focus-within` 0px-shift reveal, Tier 3 overflow `⋯` / context menu / drawer / command palette), hierarchy/type, layout scopes, supported windows, tokens, reuse map, icon/text choices, states and motion.
 - For a new design, review the full rule set. For a scoped Change, list affected rule IDs and relevant inherited contracts; do not turn unrelated surfaces into a redesign.
 - Separate each check's requirement level, status and disposition. Record justified design choices and their scope so later reviews preserve them.
 - Keep truthful content and functional behavior required. Treat numerical style, contrast and target-size diagnostics as advisory unless the user or approved project requirements explicitly adopts them.
 
-Use existing authorization. Confirm a new consequential direction or unresolved requirement when necessary; do not ask again for a decision already made or for routine work authorized by the current request. Under Starcode, use the existing G1 interaction confirmation and G2 **visual baseline/change confirmation** with its Inherit/Explore paths (see workflow.md), without a second task ledger.
+Use existing authorization. Confirm a new consequential direction or unresolved requirement when necessary; do not ask again for a decision already made or for routine work authorized by the current request.
 
 **Gate:** the scoped contract and visual baseline are sufficient for the authorized work, with no unresolved consequential dependency. Inherit work does not require new image generation or another image approval.
 
@@ -85,18 +85,20 @@ For each slice:
 
 1. Read its current contract, relevant rule text and preserved decisions.
 2. Implement the authorized change at the correct shared owner; inspect affected consumers.
-3. Inspect the actual rendered UI and exercise relevant interactions (VER-1). Record evidence and anything not tested.
+3. Inspect the actual rendered UI and exercise real interactions across **every affected component and triggerable state** (`VER-1`, `VER-1a`). When a slice adds or modifies compact micro-controls, inspect their **3× zoomed close-up contact sheet** (`VER-1b`, `ALN-21`) in addition to full-page screenshots so 1–3px drift or clipped corners are not masked by viewport downscaling. Record evidence and anything not tested; never declare completion from builds, unit tests, DOM presence, or a homepage-only screenshot.
 4. Fix required failures and actual visual or task defects. Evaluate advisory measurements in context rather than flattening the design to satisfy a number. Apply [Stop and ask](#stop-and-ask) only to consequential dependencies.
 
 **Gate:** the slice's current state and disposition are recorded before dependent work relies on it. An unresolved diagnostic alone does not stop unrelated work.
 
 ## Stage 5: Verify
 
-Use [design-review.md](references/design-review.md) to compare the actual UI with the applicable baseline, supported windows and real content/states. Check the six recurring anti-patterns as scoped in MIN, CON, STA, ALN and INT: unsolicited filler copy, irrelevant status dots, numbering unordered headings, overuse of plain-text action buttons or indiscriminate icon-only controls (visible navigation labels are not action-button clutter), residual gaps and newly injected accent stripes or decorative underlines.
+Use [design-review.md](references/design-review.md) to compare the actual UI with the applicable baseline, supported windows and real content/states. Check the recurring anti-patterns as scoped in MIN, CON, STA, ALN and INT: unsolicited filler copy, irrelevant status dots, numbering unordered headings, flat equal-weight button walls or un-tiered low-frequency admin actions (`MIN-7`), repeated persistent identical card/row buttons, overuse of plain-text action buttons or indiscriminate icon-only controls (visible navigation labels are not action-button clutter), residual gaps and newly injected accent stripes or decorative underlines.
 
-Keep real screenshot inspection and relevant interaction checks mandatory for completion of changed UI. Use the optional [tools](references/tools.md) only for what they measure; their results and exit codes are bounded diagnostics, not universal design acceptance. A missing browser or screenshot leaves the relevant checks unverified; report that limitation and continue independent authorized work without claiming visual completion.
+Keep **full-component real interaction and pixel-level screenshot inspection** (`VER-1`, `VER-1a`) mandatory for completion of changed UI: every component, sub-view, heavy interactive surface (canvas/scroll/reader), overlay/modal/drawer/menu, empty/loading/error/hover/focus/disabled state, and rich-media preview state in scope must be actually operated and visually inspected pixel by pixel. Use full-page screenshots for macro layout and **3× micro-control contact sheets** (`VER-1b`, `ALN-21`) for newly added or modified compact controls (sliders, switches, radios, checkboxes, single-icon/symbol buttons, rotated micro-indicators) so 1–3px alignment drift or `overflow: hidden/clip` shaving cannot slip past 1440×900 downscaling. Any untested component keeps `FLOW`/`VIS` unverified and blocks completion. Use the optional [tools](references/tools.md) only for what they measure; their results and exit codes are bounded diagnostics, not universal design acceptance. A missing browser or screenshot leaves the relevant checks unverified; report that limitation and continue independent authorized work without claiming visual completion.
 
 **Gate:** required checks have evidence, and defaults/advisories have honest dispositions. A justified choice may retain a failing advisory measurement; do not relabel that measurement as a pass.
+
+Run the [state manifest audit](references/tools.md#interaction-audit) (Report v2) for affected components, using `scopeSelector` for localized slices, explicit `kind` (`initial` vs `interaction`), `--micro-crops` / `microCrops` when compact micro-controls changed, and documented `exemptions` when carrying forward approved exceptions. Inspect the captured pixels (full-page and 3× contact sheets) alongside assertions, `violations` vs non-blocking `advisories`, and `coverage.uncoveredSurfaces` — never treat an uncovered surface (canvas, closed shadow root, cross-origin iframe, or native host bridge) as a full pass.
 
 ## Stage 6: Report
 

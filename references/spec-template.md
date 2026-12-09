@@ -1,6 +1,6 @@
 # KFL project spec template
 
-Keep one compact spec per product or module. Standalone: `kfl-spec.md`. Under Starcode: a KFL section in the bound `docs/<module>.md` plan; reuse its task IDs, G1/G2 state and execution authorization. The fields below are documentation, not new Starcode runtime schema or a second approval ledger.
+Keep one compact spec in `kfl-spec.md` or the existing module plan.
 
 ```markdown
 # KFL spec — <product/module>
@@ -32,7 +32,7 @@ Consequential open questions: <only questions that block dependent work; otherwi
 - Task and content: <truthful inventory and hierarchy; keep navigation/option names visible where needed>
 - Layout: <owners, shared edges, density, supported windows and intentional whitespace>
 - Type and tokens: <reuse existing scale, palette, spacing, geometry, focus, scrollbar and motion contracts>
-- Components: <semantic roles and shared owners; compact icon actions, icon+text main/business actions, visible navigation/option labels; icons optional for navigation>
+- Components & action tiering: <semantic roles, shared owners, and `MIN-7` Tier 1 (1–2/max 3 persistent core) / Tier 2 (state or 0px-shift hover/focus reveal) / Tier 3 (`⋯` overflow/context menu/drawer) action classification; compact icon actions, icon+text main/business actions, visible navigation/option labels>
 - States and behavior: <real loading/empty/error/disabled/selected states and relevant interaction paths>
 - Adopted requirements: <explicit accessibility/numerical requirements and their scope, if any>
 - Preserved choices: <approved choices and reasons that later slices/resumes must carry forward>
@@ -50,6 +50,9 @@ Review the full rule set for a new design. For a scoped change, list affected ru
 | Rule ID | Scope | Level and source | Slice | Status | Disposition | Evidence / rationale |
 | --- | --- | --- | --- | --- | --- | --- |
 | GOV-1 | affected work | required: user/project precedence | | todo | action needed | |
+| MIN-7 | every toolbar/header/card/row action set | required: 3-tier action frequency (no flat button walls) | | todo | action needed | |
+| VER-1 / VER-1a | every affected component & triggerable state | required: real interaction + pixel screenshot inspection | | not tested | action needed | |
+| ALN-21 / VER-1b | added/modified compact micro-controls | required: micro-geometry probe + 3× close-up contact sheet (`<= 1.5px` optical tol) | | not tested | action needed | |
 | MIN-5 | affected controls/navigation | default: contextual icon/text choice | | todo | action needed | |
 | COL-3 | affected palette pairs | advisory, unless explicitly adopted | | not tested | diagnostic only | |
 
@@ -65,8 +68,9 @@ Dispositions: conforms | action needed | intentional choice | diagnostic only | 
 
 ## Verification
 
-- Actual screenshots inspected: <runtime, fixtures, widths, states and evidence references>
-- Relevant interactions exercised: <paths and observed results>
+- Full-component screenshot matrix inspected (`VER-1`, `VER-1a`): <every affected component, sub-view, overlay, rich-media preview, viewport, theme and pixel-check result>
+- 3× micro-control close-up contact sheet inspected (`ALN-21`, `VER-1b`): <added/modified sliders, switches, radios, checkboxes, icon/symbol buttons, rotated indicators, or N/A if no micro-controls changed>
+- Full-component real interactions exercised (`VER-1`, `VER-1a`): <real click, element drag, cursor-anchored wheel zoom, search/filter/pagination, hover preview/reveal, keyboard/Esc focus restore>
 - Required failures or missing evidence: <details, or none>
 - Advisory findings and intentional choices: <measurement, visual/task effect and disposition>
 - Remaining limitations: <what is not tested and why>
