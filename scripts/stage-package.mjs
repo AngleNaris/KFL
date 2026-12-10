@@ -31,6 +31,7 @@ if (operation==='stage') {
   assert.equal(spec.version,layout.version,'spec.json and package version disagree');
   const readme = fs.readFileSync(path.join(bundle,'payload','README.md'),'utf8');
   assert(readme.split(/\r?\n/).includes('> Release version: '+String.fromCharCode(96)+layout.version+String.fromCharCode(96)),'README and package version disagree');
-  seal(bundle,{buildCommit:commit,buildDirty});
+  const builtAt = new Date(git('show','-s','--format=%cI',commit).trim()).toISOString();
+  seal(bundle,{buildCommit:commit,buildDirty},builtAt);
   console.log(JSON.stringify(verify(bundle)));
 } else throw Error('Expected stage or seal');

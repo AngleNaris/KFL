@@ -27,7 +27,7 @@ export function inventory(dir, prefix = '') {
 }
 
 const layoutAt = root => read(path.join(root, 'package-layout.json'));
-export function seal(root, build) {
+export function seal(root, build, builtAt) {
   const payload = path.join(root, 'payload');
   const layout = layoutAt(payload);
   const meta = { schemaVersion:1, kind:'skill', skillId:layout.skillId, catalogId:layout.catalogId,
@@ -35,7 +35,12 @@ export function seal(root, build) {
   const files = inventory(payload,'payload/');
   assert(!files.some(e=>e.path==='payload/'+manifestName), 'Payload already has a manifest');
   write(path.join(payload, manifestName), {...meta, files});
-  write(path.join(root, manifestName), {...meta, files:inventory(payload,'payload/')});
+  const outerFiles = inventory(payload);
+  const licensePath = outerFiles.find(file => /^(?:LICENSE|COPYING)(?:\.[^/]+)?$/i.test(file.path))?.path ?? '';
+  write(path.join(root, manifestName), {
+    ...meta, productId:layout.catalogId, productVersion:layout.version, packageId:'skill',
+    packageVersion:layout.version, builtAt, licensePath, files:outerFiles
+  });
 }
 
 function sameFiles(manifest, actual) {
@@ -71,9 +76,17 @@ export function verify(location, installed = false) {
   if (!installed) {
     assert.deepEqual(fs.readdirSync(location).sort(),[manifestName,'payload']);
     const outer = read(path.join(location,manifestName));
-    const metadata = ({files,...rest})=>rest;
-    assert.deepEqual(metadata(outer),metadata(inner));
-    sameFiles(outer,actual);
+    const {files,productId,productVersion,packageId,packageVersion,builtAt,licensePath,...metadata}=outer;
+    const {files:innerFiles,...innerMetadata}=inner;
+    assert.deepEqual(metadata,innerMetadata);
+    assert.equal(productId,layout.catalogId);
+    assert.equal(productVersion,layout.version);
+    assert.equal(packageId,'skill');
+    assert.equal(packageVersion,layout.version);
+    assert.equal(new Date(builtAt).toISOString(),builtAt,'Missing canonical manifest build timestamp');
+    assert.equal(typeof licensePath,'string');
+    if (licensePath) assert(actual.some(file=>file.path==='payload/'+licensePath),'Missing payload license');
+    sameFiles({files},actual.map(file=>({...file,path:file.path.slice('payload/'.length)})));
   }
   return {skill:inner.skillId, buildCommit:inner.buildCommit, buildDirty:inner.buildDirty,
     files:actual.length, bytes:actual.reduce((n,row)=>n+row.size,0)};
