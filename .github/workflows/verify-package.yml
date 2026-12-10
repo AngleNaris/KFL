@@ -1,0 +1,20 @@
+name: Verify local skill package
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verified-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Pack, verify hashes and exercise the extracted workflow
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/pack-skill.ps1 -Output "$env:RUNNER_TEMP/verified-skill.zip" -VerifyReproducible
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/verified-skill.zip"

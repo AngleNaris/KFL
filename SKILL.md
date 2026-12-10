@@ -1,9 +1,14 @@
 ---
 name: kasidia-frontend-law
+version: "2.1.0"
 description: "Aesthetics-first, spec-driven frontend design: inherit established visual systems, clarify consequential unknowns, enforce restrained professional domain copy without engineering jargon or flippant colloquialisms (CON-6) and action-frequency tiering (no flat button walls), implement in scoped slices, and verify every component with real interaction and pixel-level screenshot inspection. Covers Swiss grid relationships, shared component contracts, reversible motion, concise content, contextual icon/text choices, semantic tokens and restrained interaction cues. Use when designing, implementing, refactoring or reviewing user-facing websites, applications, dashboards, admin panels, components and responsive layouts. Do not use for backend-only or non-visual work."
 ---
 
 # Kasidia Frontend Law
+
+### 收尾回执
+
+按 [spec.json](spec.json) 从包外新建 RUN，INPUT 含 `goal`（用户原话）、`mode`、`artifact` 与按需 `files`（以 INPUT 所在目录为基准）。依次用 `node scripts/run.mjs start RUN INPUT.json`、`step RUN inspect`、`step RUN validate`。正式交付用 `mode: "audit"`，`artifact` 为真实交互清单（见工具参考），并在 `files` 中列出关联的实现、设计稿或项目证据。仅设计稿用 `mode: "design"`，不得冒称实测。 **每次收尾（含受阻）**都执行 `finish RUN`，读取实物，按 [回执约定](callback.md) 执行 `reply RUN RECEIPT.json`。只有当前版本 `complete` 才可报告范围内完成。
 
 KFL develops a coherent visual result through a scoped spec and real UI evidence. The rules have stable IDs and requirement levels in [references/rules.md](references/rules.md). The project spec, written from [the template](references/spec-template.md), records the visual baseline, decisions, affected rules and verification state; it is the working memory across slices and resumes.
 

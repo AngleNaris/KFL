@@ -17,7 +17,6 @@ permissions:
 env:
   SKILL_ID: 'kfl'
   SKILL_LABEL: 'KFL 技能包'
-  SKILL_SRC_DIR: '.'
 
 jobs:
   pack-and-release:
@@ -31,109 +30,40 @@ jobs:
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
-      - name: Install bundled tool dependencies (zero browser binaries)
-        shell: pwsh
-        working-directory: tools
-        run: |
-          npm ci --ignore-scripts --omit=dev
-          if (-not (Test-Path -LiteralPath "node_modules/playwright-core/package.json" -PathType Leaf)) {
-            throw "Missing tools/node_modules/playwright-core/package.json after npm ci"
-          }
-
-      - name: Package Skill & Emit shadow-release.json
+      - name: Build the verified skill ZIP and release metadata
         id: pack
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
           $ver = $tag.TrimStart('v')
-          $commit = (git rev-parse HEAD).Trim()
-          $dirtyStatus = (git status --porcelain)
-          if ($dirtyStatus) {
-            throw "Refusing to release from dirty git working tree:`n$dirtyStatus"
-          }
-          $outDir = Join-Path $env:RUNNER_TEMP "shadow-skill-release"
-          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-
-          $src = (Resolve-Path $env:SKILL_SRC_DIR).Path
-          if (-not (Test-Path -LiteralPath (Join-Path $src "SKILL.md") -PathType Leaf)) {
-            throw "SKILL.md missing under $src"
-          }
-          foreach ($reqFile in @("tools/audit.mjs", "tools/node_modules/playwright-core/package.json")) {
-            if (-not (Test-Path -LiteralPath (Join-Path $src $reqFile) -PathType Leaf)) {
-              throw "Required KFL runtime file missing: $reqFile"
-            }
-          }
-
-          $stage = Join-Path $env:RUNNER_TEMP "skill-stage"
-          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-          $payload = Join-Path $stage "payload"
-          New-Item -ItemType Directory -Force -Path $payload | Out-Null
-
-          $skipDirs = @('.git', '.github', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.kcl-history', 'shots')
-          $unpacked = [int64]0
-          Get-ChildItem -LiteralPath $src -Recurse -File -Force | ForEach-Object {
-            $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
-            $segs = $rel -split '[\\/]'
-            if ($segs | Where-Object { $skipDirs -contains $_ }) { return }
-            if ($_.Name -in @('.DS_Store', '.shadow-skill.json')) { return }
-            if ($_.Name -match '^(chrome|chromium|msedge|(?:chrome[-_])?headless[-_]shell)(?:\.exe)?$') {
-              throw "Forbidden browser binary detected in skill payload: $rel"
-            }
-            $dest = Join-Path $payload $rel
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
-            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
-            $unpacked += $_.Length
-          }
-
+          $outDir = Join-Path $env:RUNNER_TEMP 'verified-skill-release'
           $zipName = "skill-$($env:SKILL_ID)-$ver-windows-x64-skill.zip"
-          $zipPath = Join-Path $outDir $zipName
-          # Use .NET ZipArchive with explicit POSIX '/' separators (required by Shadow Manager archive.rs)
-          Add-Type -AssemblyName System.IO.Compression
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-          $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          $zip = Join-Path $outDir $zipName
+          pwsh -NoProfile -File scripts/pack-skill.ps1 -Output $zip -Tag $tag -VerifyReproducible
+          if ($LASTEXITCODE -ne 0) { throw 'Package smoke or hash verification failed' }
+          $outCheck = Join-Path $env:RUNNER_TEMP ('release-check-' + [guid]::NewGuid())
           try {
-            Get-ChildItem -LiteralPath $payload -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
-              $rel = $_.FullName.Substring($payload.Length).TrimStart('\', '/').Replace('\', '/')
-              $entryName = "payload/$rel"
-              [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Fastest) | Out-Null
-            }
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip,$outCheck)
+            $verified = node scripts/verify-package.mjs $outCheck | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $verified.buildDirty) { throw 'Invalid release package' }
           } finally {
-            $archive.Dispose()
+            if (Test-Path -LiteralPath $outCheck) { Remove-Item -LiteralPath $outCheck -Recurse -Force }
           }
-
-          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
-          $size = (Get-Item -LiteralPath $zipPath).Length
-          $manifest = [ordered]@{
-            schemaVersion = 1
-            kind = 'skill'
-            id = $env:SKILL_ID
-            version = $ver
-            tag = $tag
-            arch = 'x64'
-            platform = 'windows'
-            buildCommit = $commit
-            buildDirty = $false
-            builtAt = (Get-Date).ToUniversalTime().ToString('o')
-            preEncrypted = $false
-            packages = @(
-              [ordered]@{
-                packageId = 'skill'
-                label = $env:SKILL_LABEL
-                packageVersion = $ver
-                required = $true
-                unpackedSize = $unpacked
-                archiveFilename = $zipName
-                archiveSha256 = $sha
-                parts = @([ordered]@{ filename = $zipName; size = $size; sha256 = $sha })
-              }
-            )
+          $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $meta = [ordered]@{
+            schemaVersion = 1; kind = 'skill'; id = $env:SKILL_ID; version = $ver; tag = $tag
+            arch = 'x64'; platform = 'windows'; builtAt = (Get-Date).ToUniversalTime().ToString('o')
+            buildCommit = $verified.buildCommit; buildDirty = $verified.buildDirty; preEncrypted = $false
+            packages = @([ordered]@{
+              packageId = 'skill'; label = $env:SKILL_LABEL; packageVersion = $ver; required = $true
+              unpackedSize = $verified.bytes; archiveFilename = $zipName; archiveSha256 = $sha
+              parts = @([ordered]@{ filename = $zipName; size = (Get-Item -LiteralPath $zip).Length; sha256 = $sha })
+            })
           }
-          $manifestPath = Join-Path $outDir "shadow-release.json"
-          $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
-          $mSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()
-          @("$sha *$zipName", "$mSha *shadow-release.json") | Set-Content -LiteralPath (Join-Path $outDir "SHA256SUMS.txt") -Encoding utf8
-
+          $metaFile = Join-Path $outDir 'shadow-release.json'
+          $meta | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $metaFile -Encoding utf8
+          $metaHash = (Get-FileHash -LiteralPath $metaFile -Algorithm SHA256).Hash.ToLowerInvariant()
+          @("$sha *$zipName", "$metaHash *shadow-release.json") | Set-Content -LiteralPath (Join-Path $outDir 'SHA256SUMS.txt') -Encoding utf8
           "out_dir=$outDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "is_prerelease=$(if ($ver -match '-') { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 

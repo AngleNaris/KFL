@@ -1,0 +1,89 @@
+{
+  "id": "kasidia-frontend-law",
+  "use": {
+    "when": "修改或评审有界面和交互的网页；复用现有视觉系统。",
+    "other": "平面海报走 KCL。后端工作不走这里。",
+    "inputs": "无 JS 仓库也可审实际页面；设计稿不能当已实测界面。 INPUT 含 goal、mode、artifact 与按需 files。",
+    "example": "修改或评审有界面和交互的网页；复用现有视觉系统。 最终仅交付本轮已验证的范围。"
+  },
+  "steps": [
+    {
+      "id": "inspect",
+      "after": [],
+      "tool": "记录业务实物与相关依据的路径和 SHA-256",
+      "evidence": [
+        "artifact",
+        "inputs"
+      ]
+    },
+    {
+      "id": "validate",
+      "after": [
+        "inspect"
+      ],
+      "tool": "tools/audit.mjs",
+      "evidence": [
+        "artifact",
+        "inputs",
+        "report"
+      ]
+    }
+  ],
+  "workTools": [
+    {
+      "step": "validate",
+      "problem": "只依据说明或文件名无法发现实际产物错误或判断证据范围。",
+      "choice": "adapt",
+      "basis": [
+        "native",
+        "ksl"
+      ],
+      "reason": "保留原生工具的可观察结果，使用 KSL 绑定当前实物及必经自省。",
+      "input": "可读取的本轮 artifact、约束和相关证据",
+      "output": "report",
+      "usedBy": "$delivery",
+      "accept": "报告包含实际审计 JSON 的断言、违规及真实截图，自省直接引用该结果。"
+    }
+  ],
+  "rules": [
+    {
+      "id": "KSL-INPUT",
+      "source": "KSL v0.6 目标 Skill 的运行约定",
+      "at": "inspect",
+      "via": "program",
+      "accept": "本轮实物及关联输入存在，所登记 SHA-256 与当前内容一致。",
+      "bad": "替换输入后继续沿用旧完成记录。"
+    },
+    {
+      "id": "KFL-AUDIT",
+      "source": "tools/audit.mjs 的原生规则与 SKILL.md",
+      "at": "validate",
+      "via": "program",
+      "accept": "与实际模式对应的工具程序化检查通过，并给出实际审计 JSON 的断言、违规及真实截图。",
+      "bad": "工具未测到对应实物、发生阻断或仅凭退出码声称通过。"
+    },
+    {
+      "id": "VER-1",
+      "source": "SKILL.md 和该技能的业务验收契约",
+      "at": "validate",
+      "via": "meaning",
+      "accept": "逐个复核交互状态和截图，尤其 CON-6 的专业措辞与 ALN-22 是否符合用户要求。审计未做的事不能报为通过。",
+      "bad": "截图未亲自看或把设计说明冒充实测。"
+    }
+  ],
+  "reflection": {
+    "trigger": "always",
+    "reviewer": "current_agent",
+    "questions": [
+      {
+        "id": "meaning",
+        "prompt": "逐个复核交互状态和截图，尤其 CON-6 的专业措辞与 ALN-22 是否符合用户要求。审计未做的事不能报为通过。",
+        "evidence": [
+          "artifact",
+          "inputs",
+          "report"
+        ]
+      }
+    ]
+  }
+}

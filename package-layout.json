@@ -1,0 +1,11 @@
+{
+  "skillId": "kasidia-frontend-law",
+  "catalogId": "kfl",
+  "version": "2.1.0",
+  "build": "playwright",
+  "required": [
+    "tools/audit.mjs",
+    "tools/node_modules/playwright-core/package.json"
+  ],
+  "include": "^(?:SKILL\\.md|README\\.md|callback\\.md|spec\\.json|package-layout\\.json|scripts/(?:run|lib|hooks|checks|work-tools|verify-package|smoke-skill)\\.mjs|Kasidia-Frontend-Law\\.md|THIRD_PARTY\\.md|(?:references|examples)/.+|tools/(?!tests/).+)$"
+}

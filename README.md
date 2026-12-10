@@ -63,3 +63,15 @@ The tools help inspect declared layout and component contracts. They do not choo
 ## License
 
 MIT, as declared by this repository. See [source declarations and verification boundaries](THIRD_PARTY.md).
+
+## Local package verification
+
+On Windows x64 with Node.js 22+ and PowerShell 7, build from a clean commit:
+
+```powershell
+pwsh -NoProfile -File scripts/pack-skill.ps1 -Output "$env:TEMP/manager-skill.zip" -VerifyReproducible
+```
+
+This is a local build only. It does not publish or sign anything. The packer stages the tracked skill payload plus its declared runtime dependencies, uses sorted ZIP entries and fixed timestamps, then verifies the extracted archive and exercises the skill tool from an isolated work directory. The archive-root manifest covers every payload file, including the installed manifest. The installed manifest excludes only its own entry.
+
+Run `node scripts/verify-package.mjs <unzipped-root>` for the full archive or `node scripts/verify-package.mjs <skill-root> --installed` for an installed skill without host markers. The manifest binds size and SHA-256 to the source commit and version. An unchanged version in this local build does not designate a release or change published versions.
