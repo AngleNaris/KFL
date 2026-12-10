@@ -1,6 +1,6 @@
 ---
 name: kasidia-frontend-law
-version: "2.1.0"
+version: "2.1.1"
 description: "Aesthetics-first, spec-driven frontend design: inherit established visual systems, clarify consequential unknowns, enforce restrained professional domain copy without engineering jargon or flippant colloquialisms (CON-6) and action-frequency tiering (no flat button walls), implement in scoped slices, and verify every component with real interaction and pixel-level screenshot inspection. Covers Swiss grid relationships, shared component contracts, reversible motion, concise content, contextual icon/text choices, semantic tokens and restrained interaction cues. Use when designing, implementing, refactoring or reviewing user-facing websites, applications, dashboards, admin panels, components and responsive layouts. Do not use for backend-only or non-visual work."
 ---
 

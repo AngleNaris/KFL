@@ -1,5 +1,6 @@
 {
   "id": "kasidia-frontend-law",
+  "version": "2.1.1",
   "use": {
     "when": "修改或评审有界面和交互的网页；复用现有视觉系统。",
     "other": "平面海报走 KCL。后端工作不走这里。",

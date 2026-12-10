@@ -27,6 +27,10 @@ if (operation==='stage') {
 } else if (operation==='seal') {
   const declared=fs.readFileSync(path.join(bundle,'payload','SKILL.md'),'utf8').match(/^version:\s*["']?([^"'\r\n]+?)["']?\s*$/m)?.[1];
   assert.equal(declared,layout.version,'SKILL.md frontmatter and package version disagree');
+  const spec = JSON.parse(fs.readFileSync(path.join(bundle,'payload','spec.json'),'utf8'));
+  assert.equal(spec.version,layout.version,'spec.json and package version disagree');
+  const readme = fs.readFileSync(path.join(bundle,'payload','README.md'),'utf8');
+  assert(readme.split(/\r?\n/).includes('> Release version: '+String.fromCharCode(96)+layout.version+String.fromCharCode(96)),'README and package version disagree');
   seal(bundle,{buildCommit:commit,buildDirty});
   console.log(JSON.stringify(verify(bundle)));
 } else throw Error('Expected stage or seal');
