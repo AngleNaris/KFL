@@ -148,6 +148,15 @@ Corner geometry belongs to the visual system. Size-tiered or concentric radii ca
 - **CON-3** Omit optional sections without real content. Retain useful empty states for genuine product features: explain what is missing and provide a relevant next action when one exists.
 - **CON-4** Apply the deletion test in context: keep content that helps users learn, scan, recognize, decide, act or understand state, and preserve user-supplied content and approved brand expression. Do not add metric strips, logo walls, feature grids, testimonial cards or decorative text (MIN-2) as filler. Show a fact where it is useful; repeat it only for a genuine context or navigation need. This test does not authorize deleting visible navigation names or meaningful whitespace.
 - **CON-5** When asked to remove an element, remove it without inventing a replacement module.
+- **CON-6 User-aligned UI copy & zero engineering leakage (Required for all user-facing UI):** never surface information users do not need to care about, and never speak software engineering to end users—every visible surface must match the temperament and mental model of the app's actual users, not its engineers:
+  1. **No irrelevant engineering information (`required`):** never expose internal pipeline states, state-machine intermediates, technical/diagnostic metric cards, meaningless stat walls, or raw system-log noise to end users.
+  2. **Zero software-engineering jargon (`required`):** forbid anti-human engineering terminology across all visible UI copy (buttons, headings, labels, dialogs, empty states, error messages, and status bars)—including terms such as 「门禁」(*gate*), 「契约」(*contract*), 「探针」(*probe*), 「棘轮」(*ratchet*), 「工作副本」(*working copy*), 「音频种子」(*audio seed*), 「阻断交付」(*blocking delivery*), 「注册表」(*registry*), 「对账排队」(*reconciliation queue*), and 「水合/投影」(*hydration/projection*).
+  3. **Align with the real user's temperament (`required`):** every visible concept, action name, and feedback message must fit the target application's real users (creators, musicians, writers, everyday users—intuitive enough for a child to grasp without explanation), rather than software engineers' internal architecture.
+  *Examples (Engineering jargon — forbidden vs. User-aligned — required):*
+  - 「门禁阻断交付 · 契约探针未通过」(*Gate blocking delivery · Contract probe failed*) → 「还有两项没填完，补齐就能发布」(*Two details left before you can publish*)
+  - 「工作副本水合中 · 对账排队 (3)」(*Hydrating working copy · Reconciliation queue (3)*) → 「正在同步草稿 · 剩余 3 项」(*Syncing drafts · 3 left*)
+  - 「音频种子注册表 / 棘轮状态」(*Audio seed registry / Ratchet state*) → 「参考音色库 / 创作进度」(*Reference sounds / Progress*)
+  *Scope boundary:* developer-facing tools (such as an IDE, CI console, or explicit diagnostics drawer) still speak their real user's domain language rather than leaking unrelated internal plumbing onto primary surfaces.
 
 ## Status Integrity
 

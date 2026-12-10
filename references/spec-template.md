@@ -29,7 +29,7 @@ Consequential open questions: <only questions that block dependent work; otherwi
 - Visual intent and priorities: <explicit user requirements, project identity and desired composition>
 - Baseline: <actual UI/screenshots, component contracts or approved Explore reference; revision and scope>
 - Visual path: <what is inherited, or what direction is being explored; asset-only work separately>
-- Task and content: <truthful inventory and hierarchy; keep navigation/option names visible where needed>
+- Task and content: <truthful inventory, hierarchy, and `CON-6` user-aligned copy with zero engineering jargon or internal plumbing leakage; keep navigation/option names visible where needed>
 - Layout: <owners, shared edges, density, supported windows and intentional whitespace>
 - Type and tokens: <reuse existing scale, palette, spacing, geometry, focus, scrollbar and motion contracts>
 - Components & action tiering: <semantic roles, shared owners, and `MIN-7` Tier 1 (1–2/max 3 persistent core) / Tier 2 (state or 0px-shift hover/focus reveal) / Tier 3 (`⋯` overflow/context menu/drawer) action classification; compact icon actions, icon+text main/business actions, visible navigation/option labels>
@@ -51,6 +51,7 @@ Review the full rule set for a new design. For a scoped change, list affected ru
 | --- | --- | --- | --- | --- | --- | --- |
 | GOV-1 | affected work | required: user/project precedence | | todo | action needed | |
 | MIN-7 | every toolbar/header/card/row action set | required: 3-tier action frequency (no flat button walls) | | todo | action needed | |
+| CON-6 | all user-facing copy, labels, states & surfaces | required: user-aligned language, zero irrelevant engineering info or jargon | | todo | action needed | |
 | VER-1 / VER-1a | every affected component & triggerable state | required: real interaction + pixel screenshot inspection | | not tested | action needed | |
 | ALN-21 / VER-1b | added/modified compact micro-controls | required: micro-geometry probe + 3× close-up contact sheet (`<= 1.5px` optical tol) | | not tested | action needed | |
 | MIN-5 | affected controls/navigation | default: contextual icon/text choice | | todo | action needed | |
