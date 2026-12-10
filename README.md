@@ -20,7 +20,8 @@ KFL distinguishes **required**, **default** and **advisory** rules from verifica
 ## Recurring anti-patterns to prevent
 
 - Redundant or decorative copy with no basis in the user's content or the established product.
-- Exposing internal pipeline states, technical metric/log noise, or software-engineering jargon to end users instead of matching the target user's temperament and mental model (`CON-6`).
+- Letting a dedicated row of multiple non-square action buttons bunch up, vary by label length, or jump horizontally on expand/collapse (`ALN-22`).
+- Exposing internal pipeline states, technical metric/log noise, or software-engineering jargon to end users, or replacing engineering jargon with flippant labels such as 「成品带走」. Use concise, restrained professional domain language (`CON-6`).
 - Invented or irrelevant green status dots and other “live” decoration.
 - Numbered headings for unordered peer sections.
 - Overusing plain-text action buttons, replacing needed action/navigation labels with icons, or adding icons to every label. Visible text navigation is not action-button clutter.
