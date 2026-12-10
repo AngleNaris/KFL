@@ -149,7 +149,7 @@ The [report JSON Schema](audit-report.schema.json) defines the v2 consumer contr
 
 - **Envelope:** `schemaVersion` (`2`), `exitCode` (`0`, `1`, or `2`), `states` (array), and `diagnostic` (`null` or object). On successful browser launch, `diagnostic.browser` always records `{ path, version, source }`. On browser/input errors, `diagnostic` records `message` (plus `tool`, `attempts`, and `hint` when browser discovery fails).
 - **Per-state fields:** `component`, `state`, `kind` (`"initial"` | `"interaction"`), `route`, `viewport`, `geometry`, `theme`, `scopeSelector`, `exitCode`, `actions`, `assertionCount`, `assertions`, `screenshot` (`null` or `{ path, sha256 }`), `microCrops` (`null` or `{ path, sha256, scale, paddingPx, targetCount, targets }`), `coverage`, `violations` (action/assertion failures), `probes`, and optional `diagnostic`.
-- **Per-probe fields:** keyed by `overflow-occlusion`, `action-hierarchy`, `micro-geometry`, `surface`, and `focus`. Each contains:
+- **Per-probe fields:** keyed by `overflow-occlusion`, `action-hierarchy`, `micro-geometry`, `surface`, `focus`, and optional `density`. Each contains:
   - `exitCode`: `0` (no unexempted required violations), `1` (one or more required violations), or `2` (incomplete/invalid measurement such as a `scopeSelector` matching 0 elements);
   - `violations`: unexempted `required` findings only (each with `check`, `ruleId`, `level`, `element`, `detail`, and optional `measured`);
   - `advisories`: non-blocking advisory/heuristic diagnostics (such as `TYP-1`, `RAD-5`, `SCR-1`, `INT-11` when not explicitly adopted; never cause `exitCode = 1`);
@@ -158,6 +158,8 @@ The [report JSON Schema](audit-report.schema.json) defines the v2 consumer contr
 - **Exit code semantics:** `0` = all configured required checks passed, `1` = required violation or unmet action/assertion, `2` = incomplete measurement, empty scope match, security/input violation, or browser unavailability. The highest state exit code wins.
 
 ### Measurement scope and probe behavior
+
+Optional [density](density.md) adds three independent axes from the same evidence PNG and declared DOM scene. Use a manifest `density` block or `--density` (`--probe density` for standalone only). Related flags are `--density-baseline`, `--density-max-pixels` (may only lower the hard cap), and `--density-bezel-contour`. Density does not run by default. Read `basis`, `axes`, `comparability`, `evidence` and `review` separately. An unmeasured reading does not alone change the audit exit code.
 
 Probes execute in non-polluting order after capturing the pre-probe screenshot: `overflow-occlusion` (read-only) → `action-hierarchy` (read-only) → `micro-geometry` (read-only) → optional 3× `microCrops` contact sheet (scroll-restoring, JS-isolated composer) → `surface` (scroll-restoring) → `focus` (runs last and restores scroll/focus). All five probes traverse open shadow roots and same-origin iframes and report honest `coverage`; `uncoveredSurfaces` explicitly flags `canvas`, `closed-shadow-root`, `cross-origin-iframe`, `native-host-bridge`, and `embedded-object` surfaces (setting `coverage.complete = false`) so unmeasured surfaces are never mistaken for a clean pass.
 

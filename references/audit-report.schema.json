@@ -199,7 +199,8 @@
                 "action-hierarchy",
                 "micro-geometry",
                 "surface",
-                "focus"
+                "focus",
+                "density"
               ]
             },
             "additionalProperties": {

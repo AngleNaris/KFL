@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { need, readJSON, writeJSON, version, nonempty, inside } from './lib.mjs';
-import { contract } from './checks.mjs';
+import { contract, densityReviewQuestions } from './checks.mjs';
 
 const output = ctx => path.join(ctx.dir, 'report.json');
 const index = ctx => path.join(ctx.dir, 'inputs.json');
@@ -52,6 +52,14 @@ export function artifacts(ctx) {
   const generated = path.join(ctx.dir, 'proof');
   if (fs.existsSync(generated)) out.proof = generated;
   return out;
+}
+
+export function reviewQuestions(ctx, evidence) {
+  if (ctx.input.mode !== 'audit' || !evidence.report?.version) return [];
+  let report;
+  try { report = readJSON(output(ctx)); } catch { return []; }
+  if (report.runId !== ctx.state.id) return [];
+  return densityReviewQuestions(report.result);
 }
 
 export function act(ctx, id) {

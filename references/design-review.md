@@ -9,6 +9,8 @@ Use this within G2 visual baseline/change confirmation and implementation verifi
 
 ## Mandatory implementation review (Required blocking gate)
 
+- **Density when in scope (`DEN-1–7`):** inspect the actual frame, declared task paths, content units and covered surfaces before endorsing a change. Disposition each density review in the receipt. High density and other readings alone do not block. An unavailable axis or directional comparison cannot establish a pass or an improvement.
+
 Changed UI **cannot** be marked visually or functionally verified without **both real hands-on interaction and pixel-level screenshot inspection across every affected component and triggerable state** (`VER-1`, `VER-1a`), even for small repairs or Inherit work. Do not stop at the landing screen, DOM existence queries, unit/smoke test passes, builds, DOM geometry numbers, generated mockups, or uninspected screenshot paths.
 
 Verify every item in scope:

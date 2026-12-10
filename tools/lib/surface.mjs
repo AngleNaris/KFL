@@ -1,7 +1,7 @@
 // KFL surface inspection and severity classification.
 // Runs in the page (inspect) and in Node (classify).
 
-export function inspect({ touch = false, geometry = 'rounded', scopeSelector = null, modalSelector = null } = {}) {
+export function inspect({ touch = false, geometry = 'rounded', scopeSelector = null, modalSelector = null, densityTargetSize = 0 } = {}) {
   const out = {
     scopeMissing: false,
     corners: [],
@@ -527,6 +527,10 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
   }
 
   const activeModal = resolveActiveModal();
+  if (densityTargetSize) out.targetStats = {
+    count: 0, under24: 0, under44: 0, under48: densityTargetSize === 48 ? 0 : null,
+    failures: { under24: [], under48: [] },
+  };
   const targetElements = allElements.filter((el) => {
     if (activeModal && !deepContains(activeModal, el)) return false;
     return el.matches?.(TARGETS);
@@ -563,7 +567,21 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
 
       let b = initialBoxes;
       const visibleNow = b.some((r) => r.bottom > 0 && r.right > 0 && r.top < vpH && r.left < vpW);
-      const passesNow = visibleNow && best(b, 24) >= 0.9 && (!touch || best(b, 44) >= 0.9);
+      const pass24 = visibleNow && best(b, 24) >= 0.9;
+      if (out.targetStats && visibleNow) {
+        const stats = out.targetStats;
+        stats.count++;
+        if (!pass24) {
+          stats.under24++;
+          stats.failures.under24.push(name(el));
+        }
+        if (best(b, 44) < 0.9) stats.under44++;
+        if (densityTargetSize === 48 && best(b, 48) < 0.9) {
+          stats.under48++;
+          stats.failures.under48.push(name(el));
+        }
+      }
+      const passesNow = pass24 && (!touch || best(b, 44) >= 0.9);
       if (!passesNow) {
         const anchor = set.find((e) => {
           const r = e.getBoundingClientRect();

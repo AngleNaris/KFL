@@ -61,7 +61,7 @@ function request(ctx, snap) {
   return {
     state: 'review_required', requestId: randomUUID(), runId: ctx.state.id, revision: snap.revision,
     goal: ctx.input.goal, input: ctx.input, skillVersion: ctx.skillVersion,
-    reviewer: spec.reflection.reviewer, questions: spec.reflection.questions, rules: spec.rules,
+    reviewer: spec.reflection.reviewer, questions: [...spec.reflection.questions, ...work.reviewQuestions(ctx, snap.evidence)], rules: spec.rules,
     repairSteps: spec.steps.map(s => s.id), evidence: snap.evidence, gates: snap.stages,
   };
 }

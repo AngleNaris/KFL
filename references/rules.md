@@ -2,7 +2,7 @@
 
 The design and verification rules used by [SKILL.md](../SKILL.md). Cite stable IDs in the project spec, plans, findings and reports. Apply the governing order before a section's **Review findings**; a finding's requirement level and disposition determine whether it needs a change. The [spec template](spec-template.md) keeps those separate from the observed status.
 
-Prefixes: GOV governing order · ALN alignment · REU reuse · MOT motion · MIN minimal/contextual controls · RAD corner radius · COL color · ICO icons · CON content · STA status · TYP type · SCR scrollbars · INT interaction · VER verification.
+Prefixes: GOV governing order · ALN alignment · REU reuse · MOT motion · MIN minimal/contextual controls · RAD corner radius · COL color · ICO icons · CON content · STA status · TYP type · DEN information density · SCR scrollbars · INT interaction · VER verification.
 
 ## Governing Rules
 
@@ -173,6 +173,18 @@ Corner geometry belongs to the visual system. Size-tiered or concentric radii ca
 - **TYP-2** Inspect labels, captions, badges, tables, chart annotations, placeholders, hints and legal copy in their actual role. Do not enlarge every category merely because a generic threshold flags it; fix concrete reading problems at the shared role. Do not use transforms or pseudo-elements to disguise a violation of an explicitly adopted requirement.
 - **TYP-3** Use a shared type scale, relative sizing where appropriate, and sufficient line height. Establish vertical rhythm through line heights and spacing tokens; align related baselines within their region. Let wrapped/localized text grow naturally, never crop or shrink it to force a page-wide baseline grid. De-emphasize through hierarchy, not illegibility.
 - **TYP-4** Check computed size and rendered readability separately. Preserve supported zoom/enlargement behavior and any explicitly agreed requirements; additional enlargement diagnostics follow GOV-2. Do not use browser zoom as an excuse for illegible default text.
+
+## Information Density
+
+- **DEN-1 Three independent axes (evidence contract):** report crowding, effective content vs chrome, and operating load separately. Never compute one density score. No reading, band, threshold or comparison delta alone may set exit code 1.
+- **DEN-2 Crowding (Advisory):** describe contours and local hotspots with their algorithm and scope. Do not call a local approximation an AIM result. Dense professional views can be usable even in the high reference band.
+- **DEN-3 Effective content (Advisory):** use declared scene regions and content units. Do not guess from `<main>` or treat dead space as content. Landing pages have no task-share verdict. Modal and base viewport measurements are different scenes.
+- **DEN-4 Compactness (conditionally Required):** with declared reduction intent, or a comparable reduction accompanied by a newly worsened guardrail, preserve (a) the adopted type floor and (b) usable target hit area. Use the existing 24px hit test for the functional floor. 44px is diagnostic here. Enforce 48px only when adopted as `DEN-4b-48`.
+- **DEN-5 Claims and function (conditionally Required):** (a) a task promised as reachable in the reached screen must stay reachable during declared reduction, claimed improvement, or a paired reduction with demonstrated task regression. (b) Do not claim a pass for `notMeasured`, `partial` or `notApplicable` evidence.
+- **DEN-6 Suspected leverage (Advisory with review):** pair pixels with measured content units and task evidence before claiming improvement. Inspect padding inflation, dimming and noise as possible explanations, not established defects. Disposition each review with scoped evidence or a reasoned exemption.
+- **DEN-7 Comparability (evidence contract):** bind readings to screenshot SHA-256, algorithm version, source dimensions, normalized long edge, capture scale and reached scroll. Incompatible pairs are directional and do not trigger automatic conclusions.
+
+For measurements, parameters and counterexamples, use [density.md](density.md). Incomplete coverage is never a pass.
 
 ## Scrollbars
 

@@ -21,6 +21,7 @@ Keep one compact spec in `kfl-spec.md` or the existing module plan.
 | Existing system, actual UI references and sibling pages | |
 | Icon family, language and text direction | |
 | Scope and choices to preserve | |
+| Density, if in scope | Page type, declared regions and units, key tasks, paired baseline |
 
 Consequential open questions: <only questions that block dependent work; otherwise none>
 
@@ -57,6 +58,7 @@ Review the full rule set for a new design. For a scoped change, list affected ru
 | ALN-21 / VER-1b | added/modified compact micro-controls | required: micro-geometry probe + 3× close-up contact sheet (`<= 1.5px` optical tol) | | not tested | action needed | |
 | MIN-5 | affected controls/navigation | default: contextual icon/text choice | | todo | action needed | |
 | COL-3 | affected palette pairs | advisory, unless explicitly adopted | | not tested | diagnostic only | |
+| DEN-1–7 | opted-in states | Numeric advisory, DEN-6 review, DEN-4/5 conditional requirements | | not tested | | |
 
 Levels: required | default | advisory
 Statuses: todo | pass | fail | not tested | N/A

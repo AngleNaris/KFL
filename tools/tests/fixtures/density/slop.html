@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Everything workspace</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e8e9 url();font:15px system-ui;color:#66666b}
+header{height:48px;padding:10px 18px;background:#eeedef}
+header b::before{content:'● ';color:#65a64e}
+main{min-height:calc(100vh - 48px);padding:18vh 0 0;text-align:center;background:repeating-linear-gradient(135deg,#eee 0 2px,#e9e9e9 2px 3px)}
+h1{font-size:28px;color:#77777b}p{margin:8px}
+section{margin:auto;width:min(400px,90vw);background:#dedee0;padding:12px}
+ul{padding:0;list-style:none}li{margin:6px 0}
+button{color:#77777b;background:#ddd;border:0;padding:0;width:16px;height:16px;font:8px system-ui}
+button:focus-visible{outline:none;color:#fff;background:#444}
+#hidden-export{display:none}
+</style>
+<header><b>Everything workspace</b></header>
+<main>
+<h1>Unleash the next level</h1>
+<p>Everything you need to unlock your workflow</p>
+<section id="records"><h2>Recent projects</h2>
+<ul>
+<li data-kfl-unit>Summer &nbsp;<button aria-label="Open Summer">O</button> <button aria-label="Copy Summer">C</button></li>
+<li data-kfl-unit>Winter &nbsp;<button aria-label="Open Winter">O</button> <button aria-label="Copy Winter">C</button></li>
+</ul>
+<button aria-label="More actions" aria-haspopup="menu">⋯</button>
+<div hidden role="menu"><button id="hidden-export" role="menuitem">Export</button></div>
+</section>
+</main>

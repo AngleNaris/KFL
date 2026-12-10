@@ -1,6 +1,6 @@
 ---
 name: kasidia-frontend-law
-version: "2.1.1"
+version: "2.2.0"
 description: "Aesthetics-first, spec-driven frontend design: inherit established visual systems, clarify consequential unknowns, enforce restrained professional domain copy without engineering jargon or flippant colloquialisms (CON-6) and action-frequency tiering (no flat button walls), implement in scoped slices, and verify every component with real interaction and pixel-level screenshot inspection. Covers Swiss grid relationships, shared component contracts, reversible motion, concise content, contextual icon/text choices, semantic tokens and restrained interaction cues. Use when designing, implementing, refactoring or reviewing user-facing websites, applications, dashboards, admin panels, components and responsive layouts. Do not use for backend-only or non-visual work."
 ---
 
@@ -72,6 +72,7 @@ Write or update the spec from [the template](references/spec-template.md). Start
 - Record the visual baseline and Inherit/Explore path, task and primary action, content inventory and **user-aligned copy** (`CON-6`: no irrelevant engineering details, jargon or flippant slang; use restrained, concise professional domain language), **action-frequency tiering** (`MIN-7`: Tier 1 persistent 1–2 / max 3 primary actions, Tier 2 contextual / `:hover`+`:focus-within` 0px-shift reveal, Tier 3 overflow `⋯` / context menu / drawer / command palette), hierarchy/type, layout scopes (equal-width dedicated rows and stable expanded positions, `ALN-22`), supported windows, tokens, reuse map, icon/text choices, states and motion.
 - For a new design, review the full rule set. For a scoped Change, list affected rule IDs and relevant inherited contracts; do not turn unrelated surfaces into a redesign.
 - Separate each check's requirement level, status and disposition. Record justified design choices and their scope so later reviews preserve them.
+- For a density change, declare the scene, real content units and key tasks in the spec.
 - Keep truthful content and functional behavior required. Treat numerical style, contrast and target-size diagnostics as advisory unless the user or approved project requirements explicitly adopts them.
 
 Use existing authorization. Confirm a new consequential direction or unresolved requirement when necessary; do not ask again for a decision already made or for routine work authorized by the current request.
@@ -96,6 +97,8 @@ For each slice:
 **Gate:** the slice's current state and disposition are recorded before dependent work relies on it. An unresolved diagnostic alone does not stop unrelated work.
 
 ## Stage 5: Verify
+
+For an opted-in [density review](references/density.md), keep the three axes separate, verify key tasks against the same frame and disposition the review findings. Never infer acceptance from a numerical reading or an unmeasured surface.
 
 Use [design-review.md](references/design-review.md) to compare the actual UI with the applicable baseline, supported windows and real content/states. Check the recurring anti-patterns as scoped in MIN, CON, STA, ALN and INT: unsolicited filler copy, irrelevant engineering telemetry, engineering jargon or glib copy such as 「成品带走」 (`CON-6`), unequal-width dedicated action rows or lateral jumps on expand (`ALN-22`), irrelevant status dots, numbering unordered headings, flat equal-weight button walls or un-tiered low-frequency admin actions (`MIN-7`), repeated persistent identical card/row buttons, overuse of plain-text action buttons or indiscriminate icon-only controls (visible navigation labels are not action-button clutter), residual gaps and newly injected accent stripes or decorative underlines.
 

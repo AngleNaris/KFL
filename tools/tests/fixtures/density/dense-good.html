@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Signal desk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171f2a;color:#e3eee9;font:14px system-ui}
+header{display:flex;align-items:center;gap:12px;padding:10px 22px;background:#263445}
+h1,h2,p{margin:0}h1{font-size:18px;margin-right:auto}h2{font-size:14px}
+button{height:48px;padding:0 18px;border:1px solid #92afab;background:#263445;color:inherit;font:inherit}
+button:first-of-type{background:#c8efd2;color:#102d23;font-weight:700}
+button:focus-visible{outline:none;background:#ffd477;color:#171f2a}
+main{display:grid;grid-template-columns:minmax(0,1fr) 216px;min-height:calc(100vh - 68px)}
+#tracks{background:#111a25;padding:12px 18px}
+.ruler{display:grid;grid-template-columns:100px repeat(8,1fr);padding-block:8px;color:#bac9df}
+.track{height:30px;display:grid;grid-template-columns:100px 1fr;align-items:center;border-bottom:1px solid #a9bdca}
+.wave{height:100%;background:repeating-linear-gradient(90deg,transparent 0 5px,#59717b 5px 6px,transparent 6px 11px,#c0decf 11px 13px,transparent 13px 21px),linear-gradient(#253244 15%,#447c74 15% 44%,#102b33 44% 56%,#447c74 56% 85%,#253244 85%);border-right:1px solid #7dad9f}
+.track:nth-child(3n) .wave{margin-right:12%;filter:hue-rotate(55deg)}
+.track:nth-child(4n) .wave{margin-left:8%}
+aside{background:#263445;padding:14px}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:20px}dd{margin:0;color:#b5dfc6;font-variant-numeric:tabular-nums}
+</style>
+<header data-kfl-toolbar><h1>Signal desk</h1><button id="export">Export mix</button><button id="monitor">Monitor</button></header>
+<main>
+<section id="tracks">
+<h2>Arrangement · 120 BPM</h2>
+<div class="ruler"><span>Track</span><span>1</span><span>9</span><span>17</span><span>25</span><span>33</span><span>41</span><span>49</span><span>57</span></div>
+<div id="lanes"></div>
+</section>
+<aside id="inspector">
+<h2>Selected channel</h2>
+<dl data-kfl-unit><dt>Source</dt><dd>Vocal 2</dd><dt>Peak</dt><dd>−6.2 dB</dd><dt>Pan</dt><dd>8 L</dd><dt>Gain</dt><dd>+1.5 dB</dd><dt>Send</dt><dd>Room A</dd></dl>
+<p id="status" role="status">Mix ready for export</p>
+</aside>
+</main>
+<script>
+const names = ['Kick','Snare','Hat','Room','Bass','Keys 1','Keys 2','Lead','Harmony','Vocal 1','Vocal 2','Vocal 3','Foley','FX','Return A','Return B','Guide','Meter','Playback','Print','Alternate','Room 2','Bus 1','Bus 2','Spot 1','Spot 2','Archive','Reference'];
+for (const name of names) {
+  const row=document.createElement('div');
+  row.className='track';
+  row.dataset.kflUnit='';
+  const label=document.createElement('span');
+  label.textContent=name;
+  const wave=document.createElement('span');
+  wave.className='wave';
+  wave.setAttribute('aria-label','Waveform');
+  row.append(label,wave);
+  lanes.append(row);
+}
+document.getElementById('export').onclick=()=>statusNode().textContent='Mix exported';
+document.getElementById('monitor').onclick=()=>statusNode().textContent='Monitoring';
+function statusNode(){return document.getElementById('status')}
+</script>

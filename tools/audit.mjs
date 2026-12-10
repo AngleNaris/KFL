@@ -9,6 +9,10 @@ import { inspect, classify } from './lib/surface.mjs';
 import { COVERAGE_INIT_SCRIPT, inspectLayout, inspectFocus } from './lib/interaction-probes.mjs';
 import { inspectMicroGeometry, classifyMicroGeometry } from './lib/micro-geometry.mjs';
 import { captureMicroContactSheet } from './lib/micro-crop.mjs';
+import { densityBaselinePath, mergeDensity, validateDensity } from './lib/manifest.mjs';
+import { densityScrollStamp, inspectDensity } from './lib/density-dom.mjs';
+import { classifyDensity } from './lib/density.mjs';
+import { MAX_SOURCE_PIXELS, measurePixels } from './lib/density-pixels.mjs';
 
 const PROBE_ORDER = ['overflow-occlusion', 'action-hierarchy', 'micro-geometry', 'surface', 'focus'];
 const TRIGGER_ACTIONS = new Set(['click', 'fill', 'hover', 'key', 'drag', 'wheel']);
@@ -399,7 +403,7 @@ async function observe(page, a, defaultTimeoutMs) {
   }
 }
 
-async function runProbe(page, name, state, componentName) {
+async function runProbe(page, name, state, componentName, densityExtras) {
   let rawViolations = [];
   let rawAdvisories = [];
   let rawExempted = [];
@@ -412,6 +416,7 @@ async function runProbe(page, name, state, componentName) {
       geometry: state.geometry,
       scopeSelector: state.scopeSelector,
       modalSelector: state.modalSelector,
+      ...(densityExtras ? { densityTargetSize: state.adoptedRules.includes('DEN-4b-48') ? 48 : 24 } : {}),
     });
     scopeMissing = Boolean(found.scopeMissing);
     coverage = found.coverage;
@@ -423,6 +428,7 @@ async function runProbe(page, name, state, componentName) {
       });
       rawViolations = classified.violations;
       rawAdvisories = classified.advisories;
+      if (densityExtras) densityExtras.targetStats = found.targetStats;
     }
   } else if (name === 'micro-geometry') {
     const found = await page.evaluate(inspectMicroGeometry, {
@@ -451,11 +457,13 @@ async function runProbe(page, name, state, componentName) {
       probe: name,
       scopeSelector: state.scopeSelector,
       modalSelector: state.modalSelector,
+      ...(densityExtras && name === 'action-hierarchy' ? { density: true } : {}),
     });
     scopeMissing = Boolean(res.scopeMissing);
     coverage = res.coverage;
     rawViolations = res.findings ?? [];
     rawExempted = res.exempted ?? [];
+    if (densityExtras && name === 'action-hierarchy') densityExtras.regions = res.regions;
   }
 
   if (scopeMissing) {
@@ -472,6 +480,11 @@ async function runProbe(page, name, state, componentName) {
   const vSplit = applyExemptions(rawViolations, state.exemptions, componentName);
   const aSplit = applyExemptions(rawAdvisories, state.exemptions, componentName);
   const exempted = [...rawExempted, ...vSplit.exempted, ...aSplit.exempted];
+  if (densityExtras && name === 'surface') {
+    const type = f => f.check === 'type-floor';
+    densityExtras.typeHits = [...rawViolations, ...rawAdvisories].filter(type);
+    densityExtras.adoptedTypeHits = vSplit.remaining.filter(type);
+  }
 
   return {
     exitCode: Number(vSplit.remaining.length > 0),
@@ -504,9 +517,13 @@ try {
           'micro-targets',
           'micro-pad',
           'micro-scale',
+          'density-baseline',
+          'density-max-pixels',
         ].map((k) => [k, { type: 'string' }]),
       ),
       'allow-overwrite': { type: 'boolean', default: false },
+      density: { type: 'boolean' },
+      'density-bezel-contour': { type: 'boolean' },
     },
   });
 
@@ -515,7 +532,7 @@ try {
   const allowOverwrite = Boolean(o['allow-overwrite']);
   requireInput([o.manifest, o.html, o.url].filter(Boolean).length === 1, 'Supply exactly one of --manifest, --html, --url');
   requireInput(
-    interaction ? selected === 'interaction' : [...PROBE_ORDER, 'all'].includes(selected),
+    interaction ? selected === 'interaction' : [...PROBE_ORDER, 'all', 'density'].includes(selected),
     'Invalid probe or missing manifest',
   );
 
@@ -528,6 +545,13 @@ try {
   const cliMicroPad = o['micro-pad'] !== undefined ? Number(o['micro-pad']) : undefined;
   const cliMicroScale = o['micro-scale'] !== undefined ? Number(o['micro-scale']) : undefined;
   const cliMicroTargets = validateMicroTargets(o['micro-targets'], '--micro-targets');
+  const densityEnabled = o.density || selected === 'density';
+  const cliDensity = validateDensity(densityEnabled || o['density-baseline'] !== undefined ||
+    o['density-max-pixels'] !== undefined || o['density-bezel-contour'] ? {
+      ...(o['density-baseline'] !== undefined ? { baseline: o['density-baseline'] } : {}),
+      ...(o['density-max-pixels'] !== undefined ? { maxPixels: Number(o['density-max-pixels']) } : {}),
+      ...(o['density-bezel-contour'] ? { bezelContour: true } : {}),
+    } : undefined, 'CLI density', MAX_SOURCE_PIXELS);
 
   const manifestAbs = interaction ? resolve(o.manifest) : null;
   const htmlAbs = o.html ? resolve(o.html) : null;
@@ -563,21 +587,38 @@ try {
   requireInput(Array.isArray(spec.components) && spec.components.length > 0, 'Empty components');
   const specExemptions = validateExemptions(spec.exemptions, 'manifest');
   const specAdoptedRules = validateAdoptedRules(spec.adoptedRules, 'manifest.adoptedRules');
+  const specDensity = mergeDensity(cliDensity, validateDensity(spec.density, 'manifest.density', MAX_SOURCE_PIXELS));
   const defaultViewport = spec.viewport
     ? validateViewport(spec.viewport)
     : validateViewport({ width: Number(o.width ?? 1280), height: Number(o.height ?? 900) });
 
   const jobs = [];
   const captures = new Set();
+  const densityBaselines = new Map();
 
   for (const component of spec.components) {
     requireInput(isNonEmptyString(component.name) && Array.isArray(component.states) && component.states.length > 0, 'Invalid component');
     const compExemptions = validateExemptions(component.exemptions, `component:${component.name}`);
     const compAdoptedRules = validateAdoptedRules(component.adoptedRules, `component:${component.name}.adoptedRules`);
+    const compDensity = mergeDensity(specDensity, validateDensity(component.density, `component:${component.name}.density`, MAX_SOURCE_PIXELS));
 
     for (const input of component.states) {
       const stateExemptions = validateExemptions(input.exemptions, `state:${component.name}/${input.name ?? 'unnamed'}`);
       const stateAdoptedRules = validateAdoptedRules(input.adoptedRules, `state:${component.name}/${input.name ?? 'unnamed'}.adoptedRules`);
+      const resolvedDensity = mergeDensity(compDensity, validateDensity(input.density, `state:${component.name}/${input.name ?? 'unnamed'}.density`, MAX_SOURCE_PIXELS));
+      const density = resolvedDensity && {
+        pageType: null, product: null, fixture: null, bezelContour: false, contentUnits: [], keyTasks: [],
+        ...resolvedDensity,
+        maxPixels: Math.min(cliDensity?.maxPixels ?? MAX_SOURCE_PIXELS, resolvedDensity.maxPixels ?? MAX_SOURCE_PIXELS),
+      };
+      if (density?.baseline && !densityBaselines.has(density.baseline)) {
+        requireInput(interaction, 'A density baseline requires an interaction manifest with a product identity');
+        const file = densityBaselinePath(dirname(manifestAbs), density.baseline);
+        const baseReport = JSON.parse(await readFile(file, 'utf8'));
+        requireInput(baseReport?.schemaVersion === 2 && Array.isArray(baseReport.states) &&
+          baseReport.states.every(r => r && typeof r === 'object'), 'Density baseline must be an audit Report v2');
+        densityBaselines.set(density.baseline, baseReport);
+      }
 
       const viewportsList = Array.isArray(input.viewports)
         ? input.viewports
@@ -614,6 +655,7 @@ try {
             ? `${input.name}@${vpTag}${theme ? `-${theme}` : ''}`
             : input.name;
           let screenshotRaw = input.screenshot;
+          if (!interaction && density && screenshotRaw === undefined) screenshotRaw = 'density.png';
           if (typeof screenshotRaw === 'string') {
             screenshotRaw = screenshotRaw
               .replace(/\{viewport\}/g, vpTag)
@@ -645,6 +687,8 @@ try {
             microScale: input.microScale ?? component.microScale ?? spec.microScale ?? cliMicroScale ?? 3,
             exemptions: [...specExemptions, ...compExemptions, ...stateExemptions],
             adoptedRules: [...new Set([...cliAdoptedRules, ...specAdoptedRules, ...compAdoptedRules, ...stateAdoptedRules])],
+            density,
+            densityRoute: input.route,
           };
           validateState(state, interaction);
           state.route = await validateRoute(state.route, base, htmlRoot);
@@ -767,17 +811,29 @@ try {
           }
         }
 
+        let captureBytes, scrollBefore, scrollStamp, scrollMismatch = false, dom;
+        const densityExtras = state.density ? {} : null;
+        if (state.density) scrollBefore = await page.evaluate(densityScrollStamp);
         if (state.screenshotSafe) {
           const { abs: shotPath, rel: shotRel } = state.screenshotSafe;
           await mkdir(dirname(shotPath), { recursive: true });
           // Re-verify symlink & overwrite invariants right before atomic write.
           await assertNoSymlinkSegments(outputRoot.abs, outputRoot.real, shotRel, { allowExisting: allowOverwrite });
-          const bytes = await page.screenshot({ type: 'png' });
+          const bytes = await page.screenshot({ type: 'png', ...(state.density ? { scale: 'css' } : {}) });
           await writeFile(shotPath, bytes, { flag: allowOverwrite ? 'w' : 'wx' });
           row.screenshot = {
             path: shotPath,
             sha256: createHash('sha256').update(bytes).digest('hex'),
           };
+          if (state.density) captureBytes = bytes;
+        }
+
+        if (state.density) {
+          dom = await page.evaluate(inspectDensity, {
+            density: state.density, scopeSelector: state.scopeSelector, modalSelector: state.modalSelector,
+          });
+          scrollStamp = await page.evaluate(densityScrollStamp);
+          scrollMismatch = !scrollBefore || !scrollStamp || JSON.stringify(scrollBefore) !== JSON.stringify(scrollStamp);
         }
 
         const probeCoverages = [];
@@ -785,7 +841,7 @@ try {
         const postCropProbes = probesToRun.filter((n) => n === 'surface' || n === 'focus');
 
         for (const name of preCropProbes) {
-          const probeRes = await runProbe(page, name, state, component);
+          const probeRes = await runProbe(page, name, state, component, densityExtras);
           row.probes[name] = probeRes;
           if (probeRes.coverage) probeCoverages.push(probeRes.coverage);
         }
@@ -816,11 +872,34 @@ try {
         }
 
         for (const name of postCropProbes) {
-          const probeRes = await runProbe(page, name, state, component);
+          const probeRes = await runProbe(page, name, state, component, densityExtras);
           row.probes[name] = probeRes;
           if (probeRes.coverage) probeCoverages.push(probeRes.coverage);
         }
+        if (state.density) {
+          // Standalone density can consume probe observations without adopting their findings.
+          for (const name of ['action-hierarchy', 'surface']) {
+            const probe = row.probes[name] ?? await runProbe(page, name, state, component, densityExtras);
+            densityExtras[name + 'Complete'] = probe.coverage?.complete;
+          }
+          const started = performance.now();
+          const pixels = captureBytes ? measurePixels(captureBytes, state.density) :
+            { basis: 'notMeasured', reason: 'no-screenshot', sourcePx: null };
+          const pixelMs = captureBytes ? Math.round((performance.now() - started) * 100) / 100 : null;
+          const densityResult = classifyDensity({
+            density: state.density, dom, pixels, row, state, extras: densityExtras,
+            baseline: densityBaselines.get(state.density.baseline), scrollStamp, scrollMismatch, pixelMs,
+          });
+          const v = applyExemptions(densityResult.violations, state.exemptions, component);
+          const a = applyExemptions(densityResult.advisories, state.exemptions, component);
+          row.probes.density = {
+            ...densityResult, exitCode: Number(v.remaining.length > 0), violations: v.remaining, advisories: a.remaining,
+            exempted: [...v.exempted, ...a.exempted], review: a.remaining.filter(f => f.escalation === 'review'),
+          };
+          probeCoverages.push(densityResult.coverage);
+        }
         row.coverage = mergeCoverage(probeCoverages, state.scopeSelector);
+        if (state.density && !row.probes.density.coverage.complete) row.coverage.complete = false;
       }
 
       const probeExit = Math.max(0, ...Object.values(row.probes).map((p) => p.exitCode));

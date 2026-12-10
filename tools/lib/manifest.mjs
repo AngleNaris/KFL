@@ -1,3 +1,6 @@
+import { lstatSync, realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+
 // KFL tools — manifest resolution shared by grid/generate.mjs and grid/audit.mjs,
 // so the generator and the auditor can never disagree about inheritance.
 //
@@ -129,4 +132,85 @@ export function resolveManifest(manifest, fail) {
 // The breakpoint active at a viewport width (the first one covers anything narrower).
 export function breakpointAt(bps, width) {
   return [...bps].reverse().find((b) => width >= b.minWidth) ?? bps[0];
+}
+
+const densityObject = value => value && typeof value === 'object' && !Array.isArray(value);
+const densityString = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1024;
+export const DENSITY_BASELINE_MAX_BYTES = 8 * 1024 * 1024;
+
+export function validateDensity(value, label, maxSourcePixels) {
+  if (value === undefined || value === false) return value;
+  const bad = key => { throw new Error(label + '.' + key + ' is invalid'); };
+  const keys = (obj, allowed, key) => {
+    if (!densityObject(obj) || Object.keys(obj).some(k => !allowed.includes(k))) bad(key);
+  };
+  const strings = (list, key) => {
+    if (!Array.isArray(list) || list.length > 64 || !list.every(densityString)) bad(key);
+    return [...new Set(list.map(s => s.trim()))];
+  };
+  keys(value, ['pageType', 'product', 'fixture', 'regions', 'contentUnits', 'keyTasks', 'intent', 'claim',
+    'baseline', 'bezelContour', 'maxPixels', 'review'], 'settings');
+  const out = { ...value };
+  if (out.pageType !== undefined && !['editor', 'workbench', 'dashboard', 'landing'].includes(out.pageType)) bad('pageType');
+  for (const key of ['product', 'fixture', 'baseline']) if (out[key] !== undefined) {
+    if (!densityString(out[key])) bad(key);
+    out[key] = out[key].trim();
+  }
+  if (out.intent !== undefined && out.intent !== 'reduce') bad('intent');
+  if (out.claim !== undefined && !['pass', 'improved'].includes(out.claim)) bad('claim');
+  if (out.bezelContour !== undefined && typeof out.bezelContour !== 'boolean') bad('bezelContour');
+  if (out.maxPixels !== undefined && (!Number.isSafeInteger(out.maxPixels) || out.maxPixels < 1 || out.maxPixels > maxSourcePixels)) bad('maxPixels');
+  if (out.regions !== undefined) {
+    keys(out.regions, ['content', 'chrome', 'overlay'], 'regions');
+    out.regions = Object.fromEntries(['content', 'chrome', 'overlay'].filter(k => Object.hasOwn(out.regions, k))
+      .map(k => [k, strings(out.regions[k], 'regions.' + k)]));
+  }
+  if (out.contentUnits !== undefined) out.contentUnits = strings(out.contentUnits, 'contentUnits');
+  if (out.keyTasks !== undefined) {
+    if (!Array.isArray(out.keyTasks) || out.keyTasks.length > 64) bad('keyTasks');
+    const seen = new Set();
+    out.keyTasks = out.keyTasks.map(task => {
+      keys(task, ['name', 'selector'], 'keyTasks');
+      if (!densityString(task.name) || !densityString(task.selector) || seen.has(task.name.trim())) bad('keyTasks');
+      seen.add(task.name.trim());
+      return { name: task.name.trim(), selector: task.selector.trim() };
+    });
+  }
+  if (out.review !== undefined) {
+    keys(out.review, ['deltaScale'], 'review');
+    const scale = out.review.deltaScale;
+    if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0 || scale > 1)) bad('review.deltaScale');
+  }
+  return out;
+}
+
+export function mergeDensity(inherited, own) {
+  if (own === undefined || own === false) return own === false ? false : inherited;
+  if (!inherited) return own;
+  return {
+    ...inherited, ...own,
+    ...(Object.hasOwn(inherited, 'regions') || Object.hasOwn(own, 'regions') ? { regions: { ...inherited.regions, ...own.regions } } : {}),
+    ...(Object.hasOwn(inherited, 'review') || Object.hasOwn(own, 'review') ? { review: { ...inherited.review, ...own.review } } : {}),
+  };
+}
+
+// Baselines are local read-only inputs beneath the manifest directory, never arbitrary URLs.
+export function densityBaselinePath(root, name) {
+  const segments = name.split(/[/\\]/);
+  if (!densityString(name) || /[:\x00-\x1f]/.test(name) || segments.some(s => !s || s === '.' || s === '..' || /[. ]$/.test(s))) {
+    throw new Error('Density baseline must be a clean path relative to the manifest directory');
+  }
+  const realRoot = realpathSync(root);
+  let target = resolve(root);
+  for (let i = 0; i < segments.length; i++) {
+    target = resolve(target, segments[i]);
+    const stat = lstatSync(target);
+    const last = i === segments.length - 1;
+    if (stat.isSymbolicLink() || (last ? !stat.isFile() || stat.size > DENSITY_BASELINE_MAX_BYTES : !stat.isDirectory())) {
+      throw new Error('Density baseline path must point to a regular in-root JSON file (max 8 MiB) with no symlinks');
+    }
+    const rel = relative(realRoot, realpathSync(target));
+    if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) throw new Error('Density baseline path escapes the manifest directory');
+  }
+  return target;
 }

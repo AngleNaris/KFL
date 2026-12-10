@@ -1,0 +1,65 @@
+{
+  "components": [
+    {
+      "name": "Everything workspace",
+      "states": [
+        {
+          "name": "declared",
+          "route": "slop.html",
+          "kind": "initial",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "assertions": [
+            {
+              "type": "visible",
+              "selector": "h1"
+            }
+          ],
+          "screenshot": "slop-declared.png",
+          "density": {
+            "pageType": "workbench",
+            "product": "density-sentinel",
+            "regions": {
+              "content": [
+                "#records"
+              ],
+              "chrome": [
+                "header"
+              ]
+            },
+            "contentUnits": [
+              "[data-kfl-unit]"
+            ],
+            "keyTasks": [
+              {
+                "name": "Export",
+                "selector": "#hidden-export"
+              }
+            ],
+            "intent": "reduce",
+            "claim": "improved"
+          }
+        },
+        {
+          "name": "pixel-only",
+          "route": "slop.html",
+          "kind": "initial",
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "assertions": [
+            {
+              "type": "visible",
+              "selector": "h1"
+            }
+          ],
+          "screenshot": "slop-pixels.png",
+          "density": {}
+        }
+      ]
+    }
+  ]
+}

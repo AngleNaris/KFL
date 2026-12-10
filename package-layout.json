@@ -1,7 +1,7 @@
 {
   "skillId": "kasidia-frontend-law",
   "catalogId": "kfl",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "build": "playwright",
   "required": [
     "tools/audit.mjs",

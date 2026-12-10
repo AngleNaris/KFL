@@ -317,10 +317,22 @@ export function inspectLayout(arg) {
 
     const groups = new Map();
     const rows = new Map();
+    const densityRegions = opts.density ? new Map() : null;
 
     for (const e of actionEls) {
       const overflow = isOverflowTrigger(e);
       const group = resolveActionGroup(e);
+      if (densityRegions && group && !e.disabled && !e.matches('[aria-disabled=true]')) {
+        const r = e.getBoundingClientRect(), win = viewOf(e);
+        if (r.bottom > 0 && r.right > 0 && r.top < win.innerHeight && r.left < win.innerWidth) {
+          if (!densityRegions.has(group)) densityRegions.set(group, { key: label(group), actions: 0, tier1: 0, overflow: 0, repeated: 0 });
+          const summary = densityRegions.get(group);
+          summary.actions++;
+          summary.overflow += Number(overflow);
+          summary.tier1 += Number(!overflow && !closestAcrossShadow(e, '[data-kfl-tier="2"],[data-kfl-tier="3"]'));
+          summary.repeated += Number(Boolean(closestAcrossShadow(e, 'li,tr,[role=listitem],[role=row],[data-kfl-row],.card,.row')));
+        }
+      }
       if (group && !overflow) {
         const style = csOf(e);
         const weight = [style.backgroundColor, style.color, style.fontWeight, style.fontSize, style.borderTopWidth].join('|');
@@ -423,7 +435,7 @@ export function inspectLayout(arg) {
     }
 
     coverage.complete = coverage.scannedElements > 0 && coverage.uncoveredSurfaces.length === 0;
-    return { scopeMissing: false, findings, exempted, coverage };
+    return { scopeMissing: false, findings, exempted, coverage, ...(densityRegions ? { regions: [...densityRegions.values()] } : {}) };
   }
 
   // --- overflow-occlusion --------------------------------------------------

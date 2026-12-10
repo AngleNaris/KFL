@@ -1,6 +1,6 @@
 # Kasidia Frontend Law
 
-> Release version: `2.1.1`
+> Release version: `2.2.0`
 
 KFL is an aesthetics-first frontend design skill. It uses a scoped spec, shared contracts and inspection of the actual UI to produce a coherent visual result while avoiding recurring AI-generated clutter.
 
