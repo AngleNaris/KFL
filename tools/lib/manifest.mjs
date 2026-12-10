@@ -1,5 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { DENSITY_CLAIMS, DENSITY_PAGES, DENSITY_REGIONS, DENSITY_SETTINGS } from './audit-contract.mjs';
 
 // KFL tools — manifest resolution shared by grid/generate.mjs and grid/audit.mjs,
 // so the generator and the auditor can never disagree about inheritance.
@@ -148,21 +149,20 @@ export function validateDensity(value, label, maxSourcePixels) {
     if (!Array.isArray(list) || list.length > 64 || !list.every(densityString)) bad(key);
     return [...new Set(list.map(s => s.trim()))];
   };
-  keys(value, ['pageType', 'product', 'fixture', 'regions', 'contentUnits', 'keyTasks', 'intent', 'claim',
-    'baseline', 'bezelContour', 'maxPixels', 'review'], 'settings');
+  keys(value, DENSITY_SETTINGS, 'settings');
   const out = { ...value };
-  if (out.pageType !== undefined && !['editor', 'workbench', 'dashboard', 'landing'].includes(out.pageType)) bad('pageType');
+  if (out.pageType !== undefined && !DENSITY_PAGES.includes(out.pageType)) bad('pageType');
   for (const key of ['product', 'fixture', 'baseline']) if (out[key] !== undefined) {
     if (!densityString(out[key])) bad(key);
     out[key] = out[key].trim();
   }
   if (out.intent !== undefined && out.intent !== 'reduce') bad('intent');
-  if (out.claim !== undefined && !['pass', 'improved'].includes(out.claim)) bad('claim');
+  if (out.claim !== undefined && !DENSITY_CLAIMS.includes(out.claim)) bad('claim');
   if (out.bezelContour !== undefined && typeof out.bezelContour !== 'boolean') bad('bezelContour');
   if (out.maxPixels !== undefined && (!Number.isSafeInteger(out.maxPixels) || out.maxPixels < 1 || out.maxPixels > maxSourcePixels)) bad('maxPixels');
   if (out.regions !== undefined) {
-    keys(out.regions, ['content', 'chrome', 'overlay'], 'regions');
-    out.regions = Object.fromEntries(['content', 'chrome', 'overlay'].filter(k => Object.hasOwn(out.regions, k))
+    keys(out.regions, DENSITY_REGIONS, 'regions');
+    out.regions = Object.fromEntries(DENSITY_REGIONS.filter(k => Object.hasOwn(out.regions, k))
       .map(k => [k, strings(out.regions[k], 'regions.' + k)]));
   }
   if (out.contentUnits !== undefined) out.contentUnits = strings(out.contentUnits, 'contentUnits');

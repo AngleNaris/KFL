@@ -59,6 +59,8 @@ Uncalibrated discussion aids from the local study's scene envelopes. Overruns ar
 
 The capture key matches the declared product, fixture, route, component/state, viewport, theme, geometry, scope, adopted rules, actions/assertions, region/task declarations, CSS scale, source/normalization algorithm and reached scroll signature. Modal/axis basis must also match. Use `fixture` to encode matched data, locale and other relevant inputs. Mismatched or duplicate baselines are directional; no deltas are emitted. The digests identify the evidence PNGs, not necessarily identical pixels. Only compare frozen scenes; evidence does not lock down time-varying application data or animation.
 
+A partial content axis is never comparable, even when both reports have measured pixels. If the corresponding baseline or current capture has `content.basis=partial`, the report puts the reason in `summary.baselineWarnings` and prints a warning to stderr before the advisory rollup. Fix visible regions, content-unit declarations, or incomplete DOM coverage and recapture the baseline. Do not substitute a pixel-only delta for a density comparison.
+
 A same-contract regression can prompt review if any two crowding measures worsen (default ¼ of the AIM middle-band width, also applied to hotspot CD) or cross a reference band in the worse direction. With stable measured DOM units and block count, look for:
 - **Padding:** crowding reduced while content area rose ≥5 pp or uniform share rose ≥10 pp.
 - **Dimming:** luma range fell ≥25% and dark share rose ≥3 pp.

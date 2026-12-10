@@ -13,18 +13,18 @@ import { densityBaselinePath, mergeDensity, validateDensity } from './lib/manife
 import { densityScrollStamp, inspectDensity } from './lib/density-dom.mjs';
 import { classifyDensity } from './lib/density.mjs';
 import { MAX_SOURCE_PIXELS, measurePixels } from './lib/density-pixels.mjs';
+import { ACTIONS, ASSERTIONS, DISPOSITIONS, auditSchema } from './lib/audit-contract.mjs';
+import { actionSnapshot, advisorySummary, collectInteractionInventory, installInteractionEvidence, interactionMatrix, selectedPaintDrift } from './lib/audit-evidence.mjs';
 
 const PROBE_ORDER = ['overflow-occlusion', 'action-hierarchy', 'micro-geometry', 'surface', 'focus'];
-const TRIGGER_ACTIONS = new Set(['click', 'fill', 'hover', 'key', 'drag', 'wheel']);
+const TRIGGER_ACTIONS = new Set(Object.keys(ACTIONS).filter(a => a !== 'wait'));
+const MATRIX_ACTIONS = new Set(['click', 'hover', 'fill', 'focus']);
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
-const ALLOWED_DISPOSITIONS = new Set([
-  'intentional-choice',
-  'approved-exception',
-  'inherited-baseline',
-  'out-of-scope',
-]);
+const ALLOWED_DISPOSITIONS = new Set(DISPOSITIONS);
 
-const report = { schemaVersion: 2, exitCode: 0, states: [], diagnostic: null };
+const report = { schemaVersion: 2, exitCode: 0, summary: { baselineWarnings: [], advisories: [] }, interactionCoverage: [], states: [], diagnostic: null };
+const interactionSamples = [];
+const selectionSamples = [];
 
 function requireInput(condition, message) {
   if (!condition) throw new Error(message);
@@ -229,12 +229,14 @@ function validateState(state, interaction) {
     );
   }
   for (const a of state.actions) {
-    requireInput(['click', 'fill', 'hover', 'key', 'drag', 'wheel', 'wait'].includes(a.type), 'Unknown action ' + a.type);
-    if (['click', 'fill', 'hover', 'drag', 'wait'].includes(a.type)) requireInput(isNonEmptyString(a.selector), 'Action needs selector');
-    if (a.type === 'fill') requireInput(typeof a.value === 'string', 'fill needs value');
-    if (a.type === 'key') requireInput(isNonEmptyString(a.key), 'key needs key');
-    if (a.type === 'drag') requireInput(isNonEmptyString(a.to), 'drag needs to');
-    if (a.type === 'wheel') requireInput(Number.isFinite(a.dy) && Number.isFinite(a.dx ?? 0), 'wheel needs numeric delta');
+    requireInput(a && Object.hasOwn(ACTIONS, a.type), 'Unknown action ' + a?.type);
+    for (const [field, raw] of Object.entries(ACTIONS[a.type])) {
+      const optional = raw.endsWith('?');
+      const type = optional ? raw.slice(0, -1) : raw;
+      if (optional && a[field] === undefined) continue;
+      requireInput(({ selector: isNonEmptyString, string: v => typeof v === 'string', number: Number.isFinite })[type](a[field]),
+        `${a.type} needs valid ${field} (${type})`);
+    }
   }
   const hasTriggerAction = state.actions.some((a) => TRIGGER_ACTIONS.has(a.type));
   if (state.kind !== undefined) {
@@ -242,7 +244,7 @@ function validateState(state, interaction) {
     if (state.kind === 'interaction') {
       requireInput(
         hasTriggerAction,
-        `Interaction state "${state.name}" requires at least one real trigger action (click, fill, hover, key, drag, wheel)`,
+        `Interaction state "${state.name}" requires at least one real trigger action (${[...TRIGGER_ACTIONS].join(', ')})`,
       );
     } else if (state.kind === 'initial') {
       requireInput(
@@ -255,11 +257,11 @@ function validateState(state, interaction) {
   }
   for (const a of state.assertions) {
     requireInput(
-      isNonEmptyString(a.selector) && ['visible', 'hidden', 'text', 'value', 'count'].includes(a.type),
+      a && isNonEmptyString(a.selector) && Object.hasOwn(ASSERTIONS, a.type),
       'Invalid assertion',
     );
-    if (['text', 'value'].includes(a.type)) requireInput(typeof a.equals === 'string', 'Expected string equals');
-    if (a.type === 'count') requireInput(Number.isSafeInteger(a.equals) && a.equals >= 0, 'Expected non-negative integer count');
+    if (ASSERTIONS[a.type] === 'string') requireInput(typeof a.equals === 'string', 'Expected string equals');
+    if (ASSERTIONS[a.type] === 'count') requireInput(Number.isSafeInteger(a.equals) && a.equals >= 0, 'Expected non-negative integer count');
     if (a.timeoutMs !== undefined) {
       requireInput(
         Number.isSafeInteger(a.timeoutMs) && a.timeoutMs >= 50 && a.timeoutMs <= 15000,
@@ -351,6 +353,10 @@ async function act(page, a) {
       return el.fill(a.value);
     case 'hover':
       return el.hover();
+    case 'focus':
+      await el.focus();
+      if (!(await el.evaluate(node => node.matches(':focus-within')))) throw Error('Focus did not reach the locator target');
+      return;
     case 'key':
       return el ? el.press(a.key) : page.keyboard.press(a.key);
     case 'drag':
@@ -403,7 +409,7 @@ async function observe(page, a, defaultTimeoutMs) {
   }
 }
 
-async function runProbe(page, name, state, componentName, densityExtras) {
+async function runProbe(page, name, state, componentName, densityExtras, selectionSample) {
   let rawViolations = [];
   let rawAdvisories = [];
   let rawExempted = [];
@@ -429,6 +435,7 @@ async function runProbe(page, name, state, componentName, densityExtras) {
       rawViolations = classified.violations;
       rawAdvisories = classified.advisories;
       if (densityExtras) densityExtras.targetStats = found.targetStats;
+      if (selectionSample) selectionSample.paint = found.selectedPaint;
     }
   } else if (name === 'micro-geometry') {
     const found = await page.evaluate(inspectMicroGeometry, {
@@ -519,18 +526,27 @@ try {
           'micro-scale',
           'density-baseline',
           'density-max-pixels',
+          'only-state',
         ].map((k) => [k, { type: 'string' }]),
       ),
       'allow-overwrite': { type: 'boolean', default: false },
       density: { type: 'boolean' },
       'density-bezel-contour': { type: 'boolean' },
+      'print-schema': { type: 'boolean' },
     },
   });
 
+  if (o['print-schema']) {
+    console.log(JSON.stringify(auditSchema(MAX_SOURCE_PIXELS), null, 2));
+    process.exit(0);
+  }
   const interaction = Boolean(o.manifest);
+  const onlyState = o['only-state'];
+  if (onlyState !== undefined) report.summary.onlyState = onlyState;
   const selected = o.probe ?? (interaction ? 'interaction' : 'all');
   const allowOverwrite = Boolean(o['allow-overwrite']);
   requireInput([o.manifest, o.html, o.url].filter(Boolean).length === 1, 'Supply exactly one of --manifest, --html, --url');
+  requireInput(onlyState === undefined || (interaction && isNonEmptyString(onlyState)), '--only-state requires --manifest and a state name');
   requireInput(
     interaction ? selected === 'interaction' : [...PROBE_ORDER, 'all', 'density'].includes(selected),
     'Invalid probe or missing manifest',
@@ -595,14 +611,20 @@ try {
   const jobs = [];
   const captures = new Set();
   const densityBaselines = new Map();
+  const selectedDeclarations = new Set();
 
   for (const component of spec.components) {
     requireInput(isNonEmptyString(component.name) && Array.isArray(component.states) && component.states.length > 0, 'Invalid component');
+    const matchesOnly = name => !onlyState || [name, `${component.name}/${name}`].includes(onlyState);
+    const potentiallySelected = input => matchesOnly(input.name) ||
+      [`${input.name}@`, `${component.name}/${input.name}@`].some(prefix => onlyState?.startsWith(prefix));
+    if (!component.states.some(potentiallySelected)) continue;
     const compExemptions = validateExemptions(component.exemptions, `component:${component.name}`);
     const compAdoptedRules = validateAdoptedRules(component.adoptedRules, `component:${component.name}.adoptedRules`);
     const compDensity = mergeDensity(specDensity, validateDensity(component.density, `component:${component.name}.density`, MAX_SOURCE_PIXELS));
 
     for (const input of component.states) {
+      if (!potentiallySelected(input)) continue;
       const stateExemptions = validateExemptions(input.exemptions, `state:${component.name}/${input.name ?? 'unnamed'}`);
       const stateAdoptedRules = validateAdoptedRules(input.adoptedRules, `state:${component.name}/${input.name ?? 'unnamed'}.adoptedRules`);
       const resolvedDensity = mergeDensity(compDensity, validateDensity(input.density, `state:${component.name}/${input.name ?? 'unnamed'}.density`, MAX_SOURCE_PIXELS));
@@ -611,14 +633,6 @@ try {
         ...resolvedDensity,
         maxPixels: Math.min(cliDensity?.maxPixels ?? MAX_SOURCE_PIXELS, resolvedDensity.maxPixels ?? MAX_SOURCE_PIXELS),
       };
-      if (density?.baseline && !densityBaselines.has(density.baseline)) {
-        requireInput(interaction, 'A density baseline requires an interaction manifest with a product identity');
-        const file = densityBaselinePath(dirname(manifestAbs), density.baseline);
-        const baseReport = JSON.parse(await readFile(file, 'utf8'));
-        requireInput(baseReport?.schemaVersion === 2 && Array.isArray(baseReport.states) &&
-          baseReport.states.every(r => r && typeof r === 'object'), 'Density baseline must be an audit Report v2');
-        densityBaselines.set(density.baseline, baseReport);
-      }
 
       const viewportsList = Array.isArray(input.viewports)
         ? input.viewports
@@ -654,6 +668,18 @@ try {
           const stateName = multiExpand
             ? `${input.name}@${vpTag}${theme ? `-${theme}` : ''}`
             : input.name;
+          if (!matchesOnly(input.name) && !matchesOnly(stateName)) continue;
+          selectedDeclarations.add(input);
+          requireInput(!onlyState || selectedDeclarations.size === 1,
+            `Ambiguous --only-state "${onlyState}"; qualify it as component/state (state names must be unique within that component)`);
+          if (density?.baseline && !densityBaselines.has(density.baseline)) {
+            requireInput(interaction, 'A density baseline requires an interaction manifest with a product identity');
+            const file = densityBaselinePath(dirname(manifestAbs), density.baseline);
+            const baseReport = JSON.parse(await readFile(file, 'utf8'));
+            requireInput(baseReport?.schemaVersion === 2 && Array.isArray(baseReport.states) &&
+              baseReport.states.every(r => r && typeof r === 'object'), 'Density baseline must be an audit Report v2');
+            densityBaselines.set(density.baseline, baseReport);
+          }
           let screenshotRaw = input.screenshot;
           if (!interaction && density && screenshotRaw === undefined) screenshotRaw = 'density.png';
           if (typeof screenshotRaw === 'string') {
@@ -685,6 +711,7 @@ try {
             microTargets,
             microPad: input.microPad ?? component.microPad ?? spec.microPad ?? cliMicroPad ?? 24,
             microScale: input.microScale ?? component.microScale ?? spec.microScale ?? cliMicroScale ?? 3,
+            assertionTimeoutMs: input.assertionTimeoutMs ?? component.assertionTimeoutMs ?? spec.assertionTimeoutMs,
             exemptions: [...specExemptions, ...compExemptions, ...stateExemptions],
             adoptedRules: [...new Set([...cliAdoptedRules, ...specAdoptedRules, ...compAdoptedRules, ...stateAdoptedRules])],
             density,
@@ -712,6 +739,7 @@ try {
     }
   }
 
+  requireInput(!onlyState || jobs.length > 0, `No state matched --only-state "${onlyState}"`);
   browser = await launchChromium('audit');
   const browserMeta = getBrowserMeta(browser);
   if (browserMeta) {
@@ -762,19 +790,39 @@ try {
 
     try {
       await ctx.addInitScript(COVERAGE_INIT_SCRIPT);
+      await ctx.addInitScript(installInteractionEvidence);
       const page = await ctx.newPage();
       page.setDefaultTimeout(4000);
       const response = await page.goto(state.route, { timeout: 15000 });
       requireInput(!response || response.ok(), 'Page returned HTTP ' + response?.status());
       await page.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout: 10000 });
+      // Make coverage available even when a state action fails before a screenshot.
+      const sample = { row, inventory: [], actions: [] };
+      interactionSamples.push(sample);
+      const inventory = async (captured = false) => {
+        sample.inventory.push(...await collectInteractionInventory(page, state.scopeSelector, captured));
+      };
+      if (state.actions.length) await inventory();
 
       for (const [i, a] of state.actions.entries()) {
+        const before = await actionSnapshot(page, a.selector, { resetPointer: true });
         try {
           await act(page, a);
           row.actions.push({ index: i, type: a.type, pass: true });
+          if (MATRIX_ACTIONS.has(a.type)) {
+            const element = before.matchCount === 1 && before.matches[0].control;
+            if (element) sample.actions.push({ element, type: a.type });
+          }
         } catch (e) {
           if (page.isClosed()) throw e;
-          row.actions.push({ index: i, type: a.type, pass: false });
+          const after = await actionSnapshot(page, a.selector);
+          const changes = Object.keys(after).filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+          const diagnostic = { selector: a.selector ?? null, ...(a.to ? { destinationSelector: a.to } : {}),
+            coordinateBasis: 'Frame viewport CSS px. candidatePoint estimates the hit point; pointerDown records a dispatched pointer event only.',
+            before, after, changes };
+          if (a.to) diagnostic.destination = await actionSnapshot(page, a.to);
+          row.actions.push({ index: i, type: a.type, pass: false, diagnostic });
+          console.error(`[KFL] ${component}/${state.name} action ${i + 1} (${a.type}) failed: ${e.message}\n${JSON.stringify(diagnostic)}`);
           row.violations.push({
             check: 'action-failed',
             ruleId: 'VER-1',
@@ -784,6 +832,7 @@ try {
           });
           break;
         }
+        if (i < state.actions.length - 1) await inventory();
       }
 
       if (!row.violations.length) {
@@ -827,6 +876,7 @@ try {
           };
           if (state.density) captureBytes = bytes;
         }
+        await inventory(Boolean(row.screenshot));
 
         if (state.density) {
           dom = await page.evaluate(inspectDensity, {
@@ -872,7 +922,9 @@ try {
         }
 
         for (const name of postCropProbes) {
-          const probeRes = await runProbe(page, name, state, component, densityExtras);
+          const selectionSample = name === 'surface' ? { row, state, paint: [] } : null;
+          const probeRes = await runProbe(page, name, state, component, densityExtras, selectionSample);
+          if (selectionSample?.paint.length) selectionSamples.push(selectionSample);
           row.probes[name] = probeRes;
           if (probeRes.coverage) probeCoverages.push(probeRes.coverage);
         }
@@ -896,6 +948,9 @@ try {
             ...densityResult, exitCode: Number(v.remaining.length > 0), violations: v.remaining, advisories: a.remaining,
             exempted: [...v.exempted, ...a.exempted], review: a.remaining.filter(f => f.escalation === 'review'),
           };
+          if (densityResult.baselineWarning) report.summary.baselineWarnings.push({
+            component, state: state.name, ...densityResult.baselineWarning,
+          });
           probeCoverages.push(densityResult.coverage);
         }
         row.coverage = mergeCoverage(probeCoverages, state.scopeSelector);
@@ -926,5 +981,34 @@ try {
   }
 }
 
+for (const { row, state, finding } of selectedPaintDrift(selectionSamples)) {
+  const surface = row.probes.surface;
+  const severity = classify({ warnings: [finding] }, { adoptedRules: state.adoptedRules });
+  const split = applyExemptions([...severity.violations, ...severity.advisories], state.exemptions, row.component);
+  surface.exempted.push(...split.exempted);
+  for (const item of split.remaining) {
+    if (item.level === 'required') {
+      surface.violations.push(item);
+      surface.exitCode = 1;
+      row.exitCode = Math.max(1, row.exitCode);
+      report.exitCode = Math.max(1, report.exitCode);
+    } else {
+      surface.advisories.push(item);
+    }
+  }
+}
+report.summary.advisories = advisorySummary(report.states);
+report.interactionCoverage = interactionMatrix(interactionSamples);
+for (const warning of report.summary.baselineWarnings) {
+  console.error(`[KFL] WARNING ${warning.component}/${warning.state}: ${warning.detail}`);
+}
+for (const a of report.summary.advisories) {
+  console.error(`[KFL] ${a.ruleId} · advisory / ${a.disposition} · ${a.count} finding(s) across ${a.stateCount} state(s)`);
+}
+for (const group of report.interactionCoverage) {
+  if (group.unsampledEnabled || group.inputsWithoutPopulatedScreenshot) {
+    console.error(`[KFL] Interaction coverage ${group.route} (${group.viewport.width}×${group.viewport.height}, ${group.theme ?? 'default'}${group.scopeSelector ? ', ' + group.scopeSelector : ''}): ${group.unsampledEnabled}/${group.total} controls enabled but unsampled; ${group.inputsWithoutPopulatedScreenshot} input(s) without a populated screenshot`);
+  }
+}
 console.log(JSON.stringify(report));
 process.exitCode = report.exitCode;

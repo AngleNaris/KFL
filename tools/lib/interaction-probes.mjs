@@ -142,7 +142,7 @@ export function inspectLayout(arg) {
   }
 
   // Collect all elements in scope across open shadow roots and same-origin iframes.
-  const collectElements = (roots) => {
+  const collectElements = (roots, count = true) => {
     const list = [];
     const visitedNodes = new Set();
     const visitedShadow = new Set();
@@ -153,29 +153,31 @@ export function inspectLayout(arg) {
       visitedNodes.add(node);
       if (node.nodeType === 1) {
         list.push(node);
-        coverage.scannedElements++;
-        const win = viewOf(node);
-        if (win?.__kflClosedShadowHosts__?.has(node)) {
-          addUncovered('closed-shadow-root', label(node), 'Closed shadow root cannot be traversed by DOM probes');
-        }
-        if (node.localName === 'canvas' && visible(node)) {
-          const r = node.getBoundingClientRect();
-          addUncovered(
-            'canvas',
-            label(node),
-            `Canvas surface (${Math.round(r.width)}x${Math.round(r.height)}) interior cannot be audited by DOM probes`,
-          );
-        }
-        if ((node.localName === 'webview' || node.localName === 'embed' || node.localName === 'object') && visible(node)) {
-          addUncovered(
-            node.localName === 'webview' ? 'native-host-bridge' : 'embedded-object',
-            label(node),
-            `<${node.localName}> surface cannot be audited by DOM probes`,
-          );
+        if (count) {
+          coverage.scannedElements++;
+          const win = viewOf(node);
+          if (win?.__kflClosedShadowHosts__?.has(node)) {
+            addUncovered('closed-shadow-root', label(node), 'Closed shadow root cannot be traversed by DOM probes');
+          }
+          if (node.localName === 'canvas' && visible(node)) {
+            const r = node.getBoundingClientRect();
+            addUncovered(
+              'canvas',
+              label(node),
+              `Canvas surface (${Math.round(r.width)}x${Math.round(r.height)}) interior cannot be audited by DOM probes`,
+            );
+          }
+          if ((node.localName === 'webview' || node.localName === 'embed' || node.localName === 'object') && visible(node)) {
+            addUncovered(
+              node.localName === 'webview' ? 'native-host-bridge' : 'embedded-object',
+              label(node),
+              `<${node.localName}> surface cannot be audited by DOM probes`,
+            );
+          }
         }
         if (node.shadowRoot && !visitedShadow.has(node.shadowRoot)) {
           visitedShadow.add(node.shadowRoot);
-          coverage.shadowRootsScanned++;
+          if (count) coverage.shadowRootsScanned++;
           for (const child of node.shadowRoot.children) walk(child);
         }
         if (node.localName === 'iframe' && visible(node)) {
@@ -187,9 +189,9 @@ export function inspectLayout(arg) {
           }
           if (frameDoc && frameDoc.body && !visitedDocs.has(frameDoc)) {
             visitedDocs.add(frameDoc);
-            coverage.framesScanned++;
+            if (count) coverage.framesScanned++;
             walk(frameDoc.body);
-          } else if (!frameDoc) {
+          } else if (!frameDoc && count) {
             addUncovered('cross-origin-iframe', label(node), 'Cross-origin or sandboxed iframe cannot be audited by DOM probes');
           }
         }
@@ -448,6 +450,41 @@ export function inspectLayout(arg) {
     });
   }
 
+  // Check popup bounds before intersection/hit testing discards offscreen pixels.
+  // A long in-flow document or an in-flow listbox is not a viewport overflow.
+  const popup = ':popover-open,dialog[open],[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[role=tooltip],[data-kfl-overlay]';
+  const controller = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=option],[tabindex]:not([tabindex="-1"]),[contenteditable=true]';
+  const overlayElements = scopeSelector ? collectElements([document.body], false) : allScoped;
+  for (const el of overlayElements) {
+    const semantic = el.matches(popup);
+    const positioned = ['absolute', 'fixed'].includes(csOf(el).position);
+    if ((!semantic && !positioned) || !visible(el) || isVisuallyHidden(el)) continue;
+    const topLayer = el.matches(':popover-open,:modal');
+    if (!positioned && !topLayer && !el.matches('dialog[open],[data-kfl-overlay]')) continue;
+    if (!semantic) {
+      if (!el.querySelector(controller) || closestAcrossShadow(parentAcrossShadow(el), popup)) continue;
+      const anchor = el.offsetParent ?? parentAcrossShadow(el);
+      const a = anchor?.getBoundingClientRect();
+      const w = viewOf(el);
+      if (a && (a.bottom <= 0 || a.top >= w.innerHeight || a.right <= 0 || a.left >= w.innerWidth)) continue;
+      if (anchor === el.ownerDocument.body || anchor === el.ownerDocument.documentElement) {
+        const bounds = el.getBoundingClientRect();
+        if (bounds.top >= w.innerHeight || bounds.left >= w.innerWidth) continue;
+      }
+    }
+    const r = el.getBoundingClientRect();
+    const win = viewOf(el);
+    const width = Math.min(win.innerWidth, el.ownerDocument.scrollingElement?.clientWidth || win.innerWidth);
+    const height = win.innerHeight;
+    if (r.width < 1 || r.height < 1) continue;
+    // Ignore <=0.5px rounding, but report even fully offscreen visible popups.
+    const overflowPx = Object.fromEntries(Object.entries({ left: -r.left, top: -r.top, right: r.right - width, bottom: r.bottom - height })
+      .filter(([, v]) => v > 0.5).map(([k, v]) => [k, Math.round(v * 100) / 100]));
+    if (Object.keys(overflowPx).length) report('overlay-viewport-overflow', 'ALN-17', el,
+      Object.entries(overflowPx).map(([side, amount]) => `${side} exceeds viewport by ${amount}px`).join(', ') + '; fit or flip the popup and scroll its contents locally',
+      { bounds: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, viewport: { width, height }, overflowPx });
+  }
+
   const reportedClip = new Set();
   function clip(e, box, start, isText) {
     if (isVisuallyHidden(e)) return;
@@ -495,9 +532,8 @@ export function inspectLayout(arg) {
   }
 
   // Control clipping & multi-point occlusion hit testing.
-  const CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[tabindex]:not([tabindex="-1"]),[contenteditable=true]';
   for (const e of activeElements) {
-    if (!e.matches?.(CONTROLS)) continue;
+    if (!e.matches?.(controller)) continue;
     if (!visible(e) || isVisuallyHidden(e) || e.matches(':disabled,[aria-disabled=true]')) continue;
     if (csOf(e).pointerEvents === 'none') continue;
     const r = e.getBoundingClientRect();

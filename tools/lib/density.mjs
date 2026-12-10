@@ -81,7 +81,8 @@ export function compareDensity(before, after, { deltaScale = 0.25 } = {}) {
   const a = before?.axes, b = after.axes;
   if (!before || !after.evidence.captureKey || before.evidence?.captureKey !== after.evidence.captureKey ||
       !realDigest(before.evidence?.screenshotSha256) || !realDigest(after.evidence.screenshotSha256) ||
-      before.basis !== after.basis || !hasCrowding(a?.crowding) || !hasCrowding(b.crowding)) {
+      before.basis !== after.basis || a?.content?.basis === 'partial' || b.content?.basis === 'partial' ||
+      !hasCrowding(a?.crowding) || !hasCrowding(b.crowding)) {
     return { comparability: 'directional', review: [], reduced: false };
   }
   const x = a.crowding, y = b.crowding;
@@ -160,7 +161,8 @@ export function classifyDensity({ density, dom, pixels, row, state, extras, base
     level: items === v ? 'required' : 'advisory' });
   const review = (check, detail, measured) => add(a, check, 'DEN-6', detail, { escalation: 'review', ...(measured ? { measured } : {}) });
 
-  const candidates = baseline?.states?.map(r => r.probes?.density).filter(p => p?.evidence?.captureKey === evidence.captureKey) ?? [];
+  const candidates = evidence.captureKey ? baseline?.states?.map(r => r.probes?.density)
+    .filter(p => p?.evidence?.captureKey === evidence.captureKey) ?? [] : [];
   const prior = candidates.length === 1 ? candidates[0] : null;
   const paired = prior ? compareDensity(prior, result, density.review) : null;
   if (paired) {
@@ -168,7 +170,20 @@ export function classifyDensity({ density, dom, pixels, row, state, extras, base
     for (const item of paired.review) review(item.check, item.detail, item.measured);
   }
   if (baseline && result.comparability !== 'comparable') {
-    add(a, 'density-directional', 'DEN-7', 'No unique baseline with the same measured capture contract');
+    const sameSlot = baseline.states?.filter(r => r.component === row.component && r.state === row.state &&
+      r.viewport?.width === row.viewport.width && r.viewport?.height === row.viewport.height &&
+      r.theme === row.theme && r.geometry === row.geometry) ?? [];
+    const partial = (prior ?? (sameSlot.length === 1 ? sameSlot[0].probes?.density : null))?.axes?.content;
+    if (partial?.basis === 'partial' || content.basis === 'partial') {
+      const fromBaseline = partial?.basis === 'partial';
+      const reason = (fromBaseline ? partial.reason : content.reason) ?? 'insufficient-content-evidence';
+      result.baselineWarning = {
+        code: fromBaseline ? 'baseline-content-partial' : 'current-content-partial',
+        reason,
+        detail: `No density delta: ${fromBaseline ? 'baseline' : 'current capture'} content.basis=partial (${reason}). Verify declared visible content regions and units, then recapture a matching baseline.`,
+      };
+    }
+    add(a, 'density-directional', 'DEN-7', result.baselineWarning?.detail ?? 'No unique baseline with the same measured capture contract');
   }
 
   const ranges = RANGES[density.pageType];

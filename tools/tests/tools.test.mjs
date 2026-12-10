@@ -76,7 +76,7 @@ test('grid reading measure uses the actual font and rejects short or long prose'
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
 
-test('surface radius scale: one radius per family, larger tiers rounder, nested corners concentric', () => {
+test('surface radius families: shared tiers allowed, one recipe per family, nested corners concentric', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'kfl-radius-'));
   const audit = (body) => {
     const html = join(scratch, 'page.html');
@@ -89,7 +89,8 @@ test('surface radius scale: one radius per family, larger tiers rounder, nested 
     const offset = audit('<div class="panel" style="border-radius:20px"><div class="inner" style="border-radius:12px">x</div></div>');
     assert.match(offset.stdout, /radius-not-concentric/);
     const flat = audit('<div class="panel" style="border-radius:6px">x<button class="btn" style="border-radius:6px">Go</button></div>');
-    assert.match(flat.stdout, /radius-scale-inverted/);
+    assert.equal(flat.status, 0, flat.stdout);
+    assert.doesNotMatch(flat.stdout, /radius-scale-inverted/);
     const mixed = audit('<button class="btn" style="border-radius:6px">A</button><button class="btn" style="border-radius:10px">B</button>');
     assert.match(mixed.stdout, /radius-family-mismatch/);
     const label = audit('<label for="f" style="display:block">Name</label><p>Hint between label and field</p><input id="f" style="height:40px">');

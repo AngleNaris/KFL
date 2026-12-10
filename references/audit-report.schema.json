@@ -9,6 +9,46 @@
     "exitCode": {
       "enum": [0, 1, 2]
     },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "onlyState": { "type": "string" },
+        "baselineWarnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "component": { "type": "string" },
+              "state": { "type": "string" },
+              "code": { "enum": ["baseline-content-partial", "current-content-partial"] },
+              "reason": { "type": "string" },
+              "detail": { "type": "string" }
+            },
+            "required": ["component", "state", "code", "reason", "detail"]
+          }
+        },
+        "advisories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ruleId": { "type": "string" },
+              "level": { "const": "advisory" },
+              "disposition": { "enum": ["discussion-only", "review"] },
+              "count": { "type": "integer", "minimum": 1 },
+              "stateCount": { "type": "integer", "minimum": 1 },
+              "checks": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["ruleId", "level", "disposition", "count", "stateCount", "checks"]
+          }
+        }
+      },
+      "required": ["baselineWarnings", "advisories"]
+    },
+    "interactionCoverage": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/interactionMatrix" }
+    },
     "states": {
       "type": "array",
       "items": {
@@ -66,6 +106,19 @@
                 },
                 "pass": {
                   "type": "boolean"
+                },
+                "diagnostic": {
+                  "type": "object",
+                  "properties": {
+                    "selector": { "type": ["string", "null"] },
+                    "destinationSelector": { "type": "string" },
+                    "coordinateBasis": { "type": "string" },
+                    "before": { "type": "object" },
+                    "after": { "type": "object" },
+                    "destination": { "type": "object" },
+                    "changes": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["selector", "coordinateBasis", "before", "after", "changes"]
                 }
               },
               "required": ["index", "type", "pass"]
@@ -389,6 +442,49 @@
   },
   "required": ["schemaVersion", "exitCode", "states", "diagnostic"],
   "$defs": {
+    "interactionMatrix": {
+      "type": "object",
+      "properties": {
+        "route": { "type": "string" },
+        "viewport": { "type": "object", "required": ["width", "height"] },
+        "theme": { "type": ["string", "null"] },
+        "scopeSelector": { "type": ["string", "null"] },
+        "total": { "type": "integer", "minimum": 0 },
+        "unsampled": { "type": "integer", "minimum": 0 },
+        "unsampledEnabled": { "type": "integer", "minimum": 0 },
+        "inputsWithoutPopulatedScreenshot": { "type": "integer", "minimum": 0 },
+        "byAction": {
+          "type": "object",
+          "properties": {
+            "click": { "type": "integer", "minimum": 0 },
+            "hover": { "type": "integer", "minimum": 0 },
+            "fill": { "type": "integer", "minimum": 0 },
+            "focus": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["click", "hover", "fill", "focus"]
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "element": { "type": "string" },
+              "type": { "type": "string" },
+              "enabled": { "type": "boolean" },
+              "sampled": {
+                "type": "array",
+                "items": { "enum": ["click", "hover", "fill", "focus"] },
+                "uniqueItems": true
+              },
+              "populatedScreenshot": { "type": ["boolean", "null"] }
+            },
+            "required": ["element", "type", "enabled", "sampled", "populatedScreenshot"]
+          }
+        }
+      },
+      "required": ["route", "viewport", "theme", "scopeSelector", "total", "unsampled", "unsampledEnabled",
+        "inputsWithoutPopulatedScreenshot", "byAction", "controls"]
+    },
     "uncoveredSurface": {
       "type": "object",
       "properties": {

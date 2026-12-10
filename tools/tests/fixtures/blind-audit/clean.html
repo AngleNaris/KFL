@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blind audit positive controls</title>
+<style>
+  :root { --accent: #315f70; --radius: 8px; accent-color: var(--accent) }
+  * { box-sizing: border-box }
+  body { margin: 0; font: 16px system-ui }
+  :focus-visible { outline: none; background-color: #d1e4e9; color: #142c36 }
+  main { margin: 16px; width: 440px }
+  header { display: flex; gap: 10px; align-items: center }
+  header > * { width: 112px; height: 32px }
+  input { appearance: none }
+  input[type=number] { appearance: textfield }
+  input[type=search]::-webkit-search-cancel-button { display: none }
+  input::-webkit-calendar-picker-indicator { filter: grayscale(1) }
+  input::file-selector-button { background: var(--accent); border: 0 }
+  select, select::picker(select) { appearance: base-select; border: 1px solid var(--accent) }
+  fieldset { border: 0; margin: 0; padding: 0 }
+  legend { padding: 0 }
+  fieldset input { display: block; height: 26px; margin: 5px 0 }
+  .card { width: 180px; height: 75px; border-radius: var(--radius) }
+  .card.tall { height: 180px }
+  .choice { border-radius: var(--radius) }
+  .choice[aria-pressed=true] { background: var(--accent) }
+  .choice:first-of-type::before { display: inline-block; content: ''; width: 10px; height: 10px; background: currentColor; mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6l6 5 6-5z'/%3E%3C/svg%3E") }
+  #popup { position: fixed; left: 10px; bottom: 4px; width: 160px; height: 24px }
+</style>
+<main id="panel">
+  <header><button>Apply</button><button>Chip</button><select><option>Mode</option></select></header>
+  <fieldset><legend>Input types</legend>
+    <input type="number" aria-label="Number"><input type="search" aria-label="Search">
+    <input type="date" aria-label="Date"><input type="time" aria-label="Time">
+    <input type="datetime-local" aria-label="Date and time"><input type="month" aria-label="Month">
+    <input type="week" aria-label="Week"><input type="file" aria-label="File">
+  </fieldset>
+  <div class="card">Card A</div><div class="card tall">Card B</div>
+  <button class="choice" aria-pressed="true">Selected A</button>
+  <button class="choice" aria-pressed="true">Selected B</button>
+  <div id="popup" role="menu"><button role="menuitem">Rename card</button></div>
+</main>
+<!-- Ordinary offscreen content must not be mistaken for a popup. -->
+<p style="margin-top: 900px"><a href="#panel">Back to controls</a></p>

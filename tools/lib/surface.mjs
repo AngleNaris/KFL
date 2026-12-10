@@ -249,21 +249,22 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
     return { kind: pill ? 'pill' : 'rounded', radius: cs.borderRadius, radii: circular };
   }
 
-  // --- radius scale (geometry rounded) ------------------------------------
+  // --- radius families and physically concentric corners -----------------
   const rounded = [];
   function recordRadius(el, cs, label) {
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     if (w < 1 || h < 1) return;
     const s = shape(cs, w, h);
-    if (s.kind !== 'rounded') return;
-    rounded.push({ el, label, w, h, radii: s.radii, r: Math.max(...s.radii), family: inferFamily(el) });
+    const recipe = CORNERS.map(c => cs.getPropertyValue(`border-${c}-radius`).trim());
+    rounded.push({ el, label, kind: s.kind, radii: s.radii ?? [0, 0, 0, 0], recipe, family: inferFamily(el) });
   }
 
   function checkRadius() {
     const tol = 1;
-    const byEl = new Map(rounded.map((b) => [b.el, b]));
+    const byEl = new Map(rounded.filter(b => b.kind === 'rounded').map((b) => [b.el, b]));
     for (const c of rounded) {
+      if (c.kind !== 'rounded') continue;
       let p = null;
       for (let e = parentAcrossShadow(c.el); e && !p; e = parentAcrossShadow(e)) p = byEl.get(e) ?? null;
       if (!p) continue;
@@ -279,7 +280,6 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
       insets.forEach(([dx, dy], i) => {
         const rp = p.radii[i];
         if (rp <= 0 || dx < -0.5 || dy < -0.5 || dx >= rp || dy >= rp || Math.abs(dx - dy) > tol) return;
-        c.nested = true;
         const expected = Math.max(0, rp - (dx + dy) / 2);
         if (Math.abs(c.radii[i] - expected) > tol) {
           out.radius.push({
@@ -297,34 +297,17 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
       if (!families.has(b.family)) families.set(b.family, []);
       families.get(b.family).push(b);
     }
-    const median = (xs) => {
-      const s = [...xs].sort((a, b) => a - b);
-      return s[Math.floor(s.length / 2)];
-    };
-    const fams = [];
     for (const [family, bs] of families) {
-      const radii = [...new Set(bs.map((b) => Math.round(b.r * 2) / 2))];
-      if (Math.max(...radii) - Math.min(...radii) > tol) {
+      // Use computed recipe, not fitted radii. A token can render at different
+      // effective radii when CSS scales it to fit a smaller box.
+      const recipes = [...new Set(bs.map(b => b.recipe.join(' / ')))];
+      if (recipes.length > 1) {
         out.radius.push({
           check: 'radius-family-mismatch',
           element: family,
-          detail: `${bs.length} boxes use ${radii.join(', ')}px; one component family keeps one radius`,
-          measured: { count: bs.length, radiiPx: radii },
+          detail: `${bs.length} boxes use ${recipes.join(', ')}; reuse the family radius token or declare an intentional semantic/size variant`,
+          measured: { count: bs.length, recipes },
         });
-      }
-      const free = bs.filter((b) => !b.nested);
-      if (free.length) fams.push({ family, r: median(free.map((b) => b.r)), short: median(free.map((b) => Math.min(b.w, b.h))) });
-    }
-    for (const big of fams) {
-      for (const small of fams) {
-        if (big.short >= 2 * small.short && big.r <= small.r + 0.5) {
-          out.radius.push({
-            check: 'radius-scale-inverted',
-            element: `${big.family} vs ${small.family}`,
-            detail: `${big.family} (short side ${big.short.toFixed(0)}px) uses ${big.r.toFixed(1)}px, not larger than ${small.family} (short side ${small.short.toFixed(0)}px, ${small.r.toFixed(1)}px); a larger tier needs a larger radius to look equally round`,
-            measured: { largerShortPx: Number(big.short.toFixed(0)), largerRadiusPx: Number(big.r.toFixed(1)), smallerShortPx: Number(small.short.toFixed(0)), smallerRadiusPx: Number(small.r.toFixed(1)) },
-          });
-        }
       }
     }
   }
@@ -342,11 +325,226 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
     }
   }
 
+  const warn = (check, ruleId, el, detail, measured) =>
+    out.warnings.push({ check, ruleId, element: name(el), detail, ...(measured ? { measured } : {}) });
+
+  // Blink's computed styles for internal WebKit parts can mirror the host.
+  // Look for matching author rules instead of mistaking host appearance for a reset.
+  const rulesByRoot = new Map();
+  function partRules(el, part) {
+    const root = el.getRootNode();
+    if (!rulesByRoot.has(root)) {
+      const rules = [];
+      const win = viewOf(el);
+      const walk = sheet => {
+        if (sheet.disabled || (sheet.media?.mediaText && !win.matchMedia(sheet.media.mediaText).matches)) return;
+        let entries;
+        try { entries = sheet.cssRules; } catch { return; }
+        for (const rule of entries ?? []) {
+          if (rule.selectorText?.includes('::')) rules.push(rule);
+          if (rule.styleSheet) walk(rule.styleSheet);
+          if (rule.media && !win.matchMedia(rule.conditionText).matches) continue;
+          if (rule.constructor.name === 'CSSSupportsRule' && !win.CSS.supports(rule.conditionText)) continue;
+          // Container/scope/nested-selector conditions cannot be resolved by element.matches().
+          if (!rule.selectorText && ['CSSMediaRule', 'CSSSupportsRule', 'CSSLayerBlockRule'].includes(rule.constructor.name)) walk(rule);
+        }
+      };
+      for (const sheet of [...(root.styleSheets ?? []), ...(root.adoptedStyleSheets ?? [])]) walk(sheet);
+      rulesByRoot.set(root, rules);
+    }
+    return rulesByRoot.get(root).filter(rule => rule.selectorText.split(/,(?![^()]*\))/).some(raw => {
+      const selector = raw.trim();
+      if (!selector.endsWith(part)) return false;
+      try { return el.matches(selector.slice(0, -part.length) || '*'); } catch { return false; }
+    })).map(rule => rule.style);
+  }
+
+  const nativeInputs = new Set(['checkbox', 'radio', 'range', 'color', 'number', 'search', 'date', 'time',
+    'datetime-local', 'month', 'week', 'file']);
+  const calendarInputs = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
+  const accentDocSeen = new Set();
+  function checkNative(el, cs) {
+    const doc = el.ownerDocument;
+    if (!accentDocSeen.has(doc)) {
+      accentDocSeen.add(doc);
+      if ([doc.documentElement, doc.body].every(node => !csOf(node).accentColor || csOf(node).accentColor === 'auto')) {
+        warn('native-accent-fallback', 'RAD-4', doc.documentElement,
+          'No global accent-color fallback; set it on :root or body with the semantic accent token');
+      }
+    }
+    const type = el.localName === 'input' ? el.type : '';
+    const appearance = cs.appearance;
+    const authoredPart = (part, properties) => partRules(el, part).some(style =>
+      properties.some(prop => style.getPropertyValue(prop)));
+    const hiddenPart = part => {
+      const rules = partRules(el, part);
+      return ['display', 'appearance', '-webkit-appearance'].some(prop => {
+        const declared = rules.filter(style => style.getPropertyValue(prop));
+        const latest = declared.filter(style => style.getPropertyPriority(prop) === 'important').at(-1) ?? declared.at(-1);
+        return latest?.getPropertyValue(prop) === 'none';
+      });
+    };
+    const issues = [];
+    if (el.localName === 'select') {
+      const stylablePicker = appearance === 'base-select' && csOf(el, '::picker(select)').appearance === 'base-select';
+      if (!el.multiple && el.size <= 1 && (!stylablePicker || !authoredPart('::picker(select)',
+        ['background', 'background-color', 'background-image', 'border', 'border-top-style', 'border-radius', 'box-shadow', 'padding', 'padding-top', 'color', 'display']))) {
+        warn('native-select-popup', 'RAD-4', el,
+          stylablePicker ? 'Dropdown opts into base-select but has no detected author styling for ::picker(select); style the picker and verify its open state' :
+            'Native dropdown popup is not self-drawn (appearance:none only restyles the trigger). Use an accessible DOM combobox/listbox, or style both select and ::picker(select) with base-select; verify the open state and document any platform fallback');
+      }
+      if (geometry === 'square' && !['none', 'base-select'].includes(appearance)) issues.push('native select shell');
+    } else if (nativeInputs.has(type) || el.matches('progress,meter')) {
+      const customShell = appearance === 'none' || (type === 'number' && appearance === 'textfield');
+      if (!customShell) issues.push(`native ${type || el.localName} shell (appearance: ${appearance})`);
+      if (type === 'search' && !hiddenPart('::-webkit-search-cancel-button')) {
+        issues.push('no explicit reset for ::-webkit-search-cancel-button (native clear ×)');
+      }
+      if (type === 'number' && appearance !== 'textfield' && !hiddenPart('::-webkit-inner-spin-button')) {
+        issues.push('no textfield appearance or ::-webkit-inner-spin-button reset (native stepper)');
+      }
+      if (calendarInputs.has(type) && !authoredPart('::-webkit-calendar-picker-indicator',
+        ['appearance', 'display', 'background-image', 'filter', 'color', 'opacity'])) {
+        issues.push('no author styling for ::-webkit-calendar-picker-indicator; verify the visible picker affordance');
+      }
+      if (type === 'file' && !['::file-selector-button', '::-webkit-file-upload-button'].some(part =>
+        authoredPart(part, ['appearance', 'background', 'background-color', 'border', 'border-top-style', 'padding', 'padding-top']))) {
+        issues.push('no author styling for ::file-selector-button or equivalent custom file trigger');
+      }
+    }
+    if (issues.length) warn('native-control-appearance', 'RAD-4', el,
+      issues.join('; ') + '. Style the visible control and verify keyboard, filled, and picker states');
+  }
+
+  const control = 'button,select,textarea,input:not([type=hidden]),[role=button],[role=combobox],[role=tab],[role=option],[aria-pressed],[data-kfl-chip]';
+  const selectState = '[aria-selected],[aria-pressed],[aria-checked],[aria-current],[data-state=selected],[data-state=checked],[data-state=active],input:checked';
+  const selectedFamilies = new Map();
+  function checkPaint(el, cs) {
+    const attrs = /\b(?:fill|stroke|stop-color|flood-color|lighting-color)\s*=\s*(?:"([^"]*)"|'([^']*)')|\b(?:fill|stroke|stop-color|flood-color|lighting-color)\s*:\s*([^;}"']+)/gi;
+    const colors = new Set();
+    const addColor = value => {
+      const s = value.trim();
+      if (!s || /^(?:currentcolor|transparent|inherit|initial|unset|revert(?:-layer)?|context-(?:fill|stroke))$/i.test(s)) return;
+      if (viewOf(el).CSS.supports('color', s)) colors.add(s);
+    };
+    const imageProps = ['backgroundImage', 'maskImage', 'borderImageSource', 'listStyleImage', 'content'];
+    const urls = /url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^)]*))\s*\)/gi;
+    const images = [cs];
+    if (!isSvg(el)) for (const pseudo of ['::before', '::after']) {
+      const ps = csOf(el, pseudo);
+      if (!['none', 'normal'].includes(ps.content) && ps.display !== 'none') images.push(ps);
+    }
+    const src = el.localName === 'img' ? el.currentSrc || el.getAttribute('src') || '' : '';
+    const candidates = new Set([
+      ...[src, ...images.flatMap(style => imageProps.flatMap(prop => [...(style[prop] ?? '').matchAll(urls)]
+        .map(m => (m[1] ?? m[2] ?? m[3]).trim().replace(/\\(["'\\])/g, '$1'))))]
+        .filter(value => /^data:image\/svg\+xml[;,]/i.test(value)),
+    ]);
+    for (const uri of candidates) {
+      if (uri.length > 65536) continue;
+      const comma = uri.indexOf(',');
+      let source;
+      try { source = /;base64$/i.test(uri.slice(0, comma)) ? atob(decodeURIComponent(uri.slice(comma + 1))) : decodeURIComponent(uri.slice(comma + 1)); }
+      catch { continue; }
+      for (const match of source.matchAll(attrs)) addColor(match[1] ?? match[2] ?? match[3]);
+    }
+    if (el.matches(control)) {
+      for (const prop of ['color', 'background-color', 'border-top-color', 'accent-color', 'outline-color']) {
+        addColor(el.style.getPropertyValue(prop));
+      }
+    }
+    if (colors.size) warn('hardcoded-component-color', 'COL-1', el,
+      `Literal paint (${[...colors].join(', ')}) bypasses semantic theme tokens; use token-driven CSS, inline currentColor SVG, or a mask colored by the component token`,
+      { colors: [...colors] });
+    if (!el.matches(selectState) || !el.matches(control + ',[role=radio],[role=menuitemradio],[role=menuitemcheckbox]')) return;
+    const on = el.matches('[data-state=selected],[data-state=checked],[data-state=active],input:checked') ||
+      ['aria-selected', 'aria-pressed', 'aria-checked', 'aria-current'].some(a => {
+      const value = el.getAttribute(a);
+      return value && !['false', 'mixed'].includes(value);
+    });
+    if (!on || el.matches(':disabled,[aria-disabled=true],:hover,:focus')) return;
+    const family = inferFamily(el);
+    if (!family) return;
+    const key = `${el.getAttribute('role') || el.localName} ${family}`;
+    // Compare actual paint, omitting geometry/drift and invisible structural borders.
+    const signature = [cs.color, cs.backgroundColor, cs.backgroundImage, cs.fontWeight, cs.boxShadow,
+      ...['Top', 'Right', 'Bottom', 'Left'].map(side => px(cs['border' + side + 'Width']) ? cs['border' + side + 'Color'] : '')];
+    if (!selectedFamilies.has(key)) selectedFamilies.set(key, []);
+    selectedFamilies.get(key).push({ el, signature });
+  }
+
+  const active = allElements.filter(el => shown(el) && !isVisuallyHidden(el));
+  function checkAlignment() {
+    const flow = el => !['absolute', 'fixed'].includes(csOf(el).position);
+    const box = el => el.getBoundingClientRect();
+    const alignGroups = new Set(active.filter(el => el.matches('main,fieldset,form,section,article,dialog,[role=group],[data-kfl-align]')));
+    const toolbarGroups = new Set(active.filter(el => el.matches('header,[role=toolbar],[role=tablist],[data-kfl-row]')));
+    const rowBuckets = new Map();
+    for (const el of active) {
+      if (!el.matches(control) || !flow(el)) continue;
+      const parent = parentAcrossShadow(el);
+      const group = closestAcrossShadow(parent, 'header,[role=toolbar],[role=tablist],[data-kfl-row]') ?? parent;
+      if (!group) continue;
+      const s = csOf(group);
+      if (!toolbarGroups.has(group) && !(/flex|grid/.test(s.display) && !s.flexDirection.startsWith('column'))) continue;
+      const rect = box(el);
+      if (rect.width < 12 || rect.height < 12) continue;
+      if (!rowBuckets.has(group)) rowBuckets.set(group, []);
+      rowBuckets.get(group).push({ el, rect });
+    }
+    for (const [group, items] of rowBuckets) {
+      const rows = [];
+      for (const item of items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)) {
+        const r = item.rect;
+        const row = rows.find(xs => xs.every(({ rect: q }) =>
+          Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) >= 0.75 * Math.min(r.height, q.height) &&
+          Math.min(r.right, q.right) - Math.max(r.left, q.left) <= 0.5));
+        if (row) row.push(item);
+        else rows.push([item]);
+      }
+      for (const row of rows) {
+        const sizes = new Map();
+        for (const item of row) {
+          const size = item.el.getAttribute('data-size');
+          if (!sizes.has(size)) sizes.set(size, []);
+          sizes.get(size).push(item);
+        }
+        for (const aligned of sizes.values()) {
+          const heights = aligned.map(({ rect }) => rect.height);
+          const delta = Math.max(...heights) - Math.min(...heights);
+          if (delta < 0.95 || delta > 4.05) continue; // Near-miss, not obvious intentional size variants.
+          warn('row-control-height-drift', 'ALN-12', group, `Aligned row controls differ by ${delta.toFixed(2)}px; use the shared control height`,
+            { deltaPx: delta, controls: aligned.map(({ el, rect }) => ({ element: name(el), heightPx: rect.height })) });
+        }
+      }
+    }
+    const activeSet = new Set(active);
+    for (const group of alignGroups) {
+      const members = [...group.children].flatMap(el => el.localName === 'fieldset' ? [el, ...el.children] : [el])
+        .filter(el => activeSet.has(el) && flow(el))
+        .map(el => ({ el, rect: box(el) })).filter(({ rect }) => rect.width > 1 && rect.height > 1);
+      const r = box(group);
+      const limit = group.hasAttribute('data-kfl-align') ? 32 : 20;
+      const near = members.filter(({ rect }) => rect.left >= r.left - 1 && rect.left - r.left <= limit && rect.right > r.left + limit);
+      if (near.length < 2) continue;
+      const offsets = [...new Set(near.map(({ rect }) => Math.round((rect.left - r.left) * 2) / 2))].sort((a, b) => a - b);
+      if (offsets.at(-1) - offsets[0] < 1) continue;
+      // Compare a vertical stack, not grid columns or aligned left/right actions.
+      const stacked = near.some(({ el, rect }) => near.some(({ el: peer, rect: q }) =>
+        el !== peer && !el.contains(peer) && !peer.contains(el) && Math.abs(rect.left - q.left) >= 0.95 &&
+        (rect.bottom <= q.top + 1 || q.bottom <= rect.top + 1)));
+      if (stacked) warn('container-left-edge-drift', 'ALN-12', group,
+        `Stacked surfaces start at ${offsets.join(' / ')}px from the same container edge; check wrapper and fieldset insets`,
+        { offsetsPx: offsets, elements: near.map(({ el }) => name(el)) });
+    }
+  }
+
   const svgRounded = new Map();
-  for (const el of allElements) {
+  for (const el of active) {
     if (el === el.ownerDocument?.body) continue;
-    if (!shown(el) || isVisuallyHidden(el)) continue;
     const cs = csOf(el);
+    if (!isSvg(el)) checkNative(el, cs);
+    checkPaint(el, cs);
     if (geometry === 'rounded') {
       if (!isSvg(el)) recordRadius(el, cs, name(el));
       continue;
@@ -388,18 +586,16 @@ export function inspect({ touch = false, geometry = 'rounded', scopeSelector = n
         checkBox(el, ps, boxW, boxH, name(el) + pseudo);
       }
     }
-    const native =
-      el.matches('input[type=checkbox], input[type=range], input[type=color], progress, meter') ||
-      (el.matches('select') && cs.appearance !== 'base-select');
-    if (native && cs.appearance !== 'none') {
-      out.warnings.push({
-        check: 'native-control-appearance',
-        ruleId: 'RAD-4',
-        element: name(el),
-        detail: `appearance: ${cs.appearance} — the platform paints this control and may round it; set appearance: none (or base-select) and draw it square`,
-      });
-    }
   }
+  checkAlignment();
+  for (const [family, states] of selectedFamilies) {
+    const variants = new Set(states.map(s => JSON.stringify(s.signature)));
+    if (variants.size > 1) warn('selected-state-inconsistent', 'REU-9', states[0].el,
+      `Selected ${family} components use ${variants.size} paint recipes; reuse one selected-state visual contract`,
+      { variants: states.map(({ el, signature }) => ({ element: name(el), paint: signature })) });
+  }
+  out.selectedPaint = [...selectedFamilies].flatMap(([family, states]) =>
+    states.map(({ el, signature }) => ({ family, element: name(el), paint: signature })));
   for (const [root, why] of svgRounded) {
     out.corners.push({ element: name(root), detail: `SVG ${[...why].join(', ')}` });
   }
